@@ -102,11 +102,36 @@ std::vector<BiomePreset> WorldCatalog::GetStarterBiomes() {
 
 std::vector<RacePreset> WorldCatalog::GetStarterRaces() {
     std::vector<RacePreset> catalog;
-    catalog.push_back({ "Sylvan Kin", "Elves", BiomeType::Forest, 20, 45, 300, "Thrives in Forests; peaceful gatherers" });
-    catalog.push_back({ "Stoneborn Clan", "Dwarves", BiomeType::Mountains, 35, 45, 300, "Thrives in Mountains; sturdy builders" });
-    catalog.push_back({ "Plainswalkers", "Humans", BiomeType::Plains, 30, 65, 275, "Thrives in Plains; highly adaptable settlers" });
-    catalog.push_back({ "Tideborn Collective", "Nereids", BiomeType::Wetlands, 25, 50, 300, "Thrives in Wetlands; steady traders" });
-    catalog.push_back({ "Sunforged Nomads", "Dune-Kin", BiomeType::Desert, 45, 70, 275, "Thrives in Deserts; hardy, aggressive survivors" });
+    catalog.push_back({
+        "Sylvan Kin", "Elves", BiomeType::Forest, 20, 45, 300,
+        3, 0, 0, 0,
+        "+3 Food on Farm/Forage",
+        "Thrives in Forests; peaceful gatherers"
+        });
+    catalog.push_back({
+        "Stoneborn Clan", "Dwarves", BiomeType::Mountains, 35, 45, 300,
+        0, 3, 0, 1,
+        "+3 Materials on Fortify, +1 Combat",
+        "Thrives in Mountains; sturdy builders"
+        });
+    catalog.push_back({
+        "Plainswalkers", "Humans", BiomeType::Plains, 30, 65, 275,
+        1, 1, 3, 0,
+        "+3 Trade Bonus, +1 Food/Mat",
+        "Thrives in Plains; adaptable traders"
+        });
+    catalog.push_back({
+        "Tideborn Collective", "Nereids", BiomeType::Wetlands, 25, 50, 300,
+        2, 0, 2, 0,
+        "+2 Food, +2 Trade Bonus",
+        "Thrives in Wetlands; steady riverfolk"
+        });
+    catalog.push_back({
+        "Sunforged Nomads", "Dune-Kin", BiomeType::Desert, 45, 70, 275,
+        0, 2, 0, 4,
+        "+4 Combat Power, +2 Materials",
+        "Thrives in Deserts; hardy desert raiders"
+        });
     return catalog;
 }
 
