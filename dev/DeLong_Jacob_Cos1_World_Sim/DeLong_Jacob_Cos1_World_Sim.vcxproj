@@ -147,7 +147,7 @@
     <ClInclude Include="Headers\MainMenu.h" />
     <ClInclude Include="Headers\Sim.h" />
     <ClInclude Include="Headers\Store.h" />
-    <ClInclude Include="WorldData.h" />
+    <ClInclude Include="Headers\WorldData.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Source\LifeEventSystem.cpp" />
@@ -155,7 +155,7 @@
     <ClCompile Include="Source\MainMenu.cpp" />
     <ClCompile Include="Source\Sim.cpp" />
     <ClCompile Include="Source\Store.cpp" />
-    <ClCompile Include="WorldData.cpp" />
+    <ClCompile Include="Source\WorldData.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

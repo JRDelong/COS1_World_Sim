@@ -592,15 +592,20 @@ namespace {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
     }
-    void HandleSingleplayerMenu(Overseer& overseer, Store& store, const GameSettings& settings) {
+    void HandleSingleplayerMenu(const GameSettings& settings) {
         while (true) {
             PrintBoxMenu("SINGLEPLAYER", "", MainMenu::GetSingleplayerOptions());
+
             std::string choice;
             if (!std::getline(std::cin, choice)) {
                 return;
             }
+
             if (choice == "1") {
+                Overseer overseer(1000);
+                Store store("store_unlocks.txt");
                 Sim sim;
+
                 if (RunGenesisBiomes(sim, overseer, store) && RunGenesisRaces(sim, overseer, store)) {
                     RunObserverSession(sim, overseer, store, settings);
                 }
@@ -618,6 +623,7 @@ namespace {
             }
         }
     }
+
     void HandleMultiplayerMenu() {
         while (true) {
             PrintBoxMenu("MULTIPLAYER", "", MainMenu::GetMultiplayerOptions());
@@ -662,38 +668,32 @@ namespace {
 } 
 int main() {
     GameSettings settings;
-    Overseer overseer(1000);
-    Store store("store_unlocks.txt");
+
     while (true) {
-        std::vector<std::string> mainOptions;
-        mainOptions.push_back("Singleplayer");
-        mainOptions.push_back("Multiplayer");
-        mainOptions.push_back("Overseer Store (" + std::to_string(overseer.GetPoints()) + " OP)");
-        mainOptions.push_back("Options");
-        mainOptions.push_back("Exit");
-        PrintBoxMenu(MainMenu::GetTitle(), MainMenu::GetSubtitle(), mainOptions);
+        PrintBoxMenu(MainMenu::GetTitle(), MainMenu::GetSubtitle(), MainMenu::GetMainOptions());
+
         std::string choice;
         if (!std::getline(std::cin, choice)) {
             break;
         }
+
         if (choice == "1") {
-            HandleSingleplayerMenu(overseer, store, settings);
+            HandleSingleplayerMenu(settings);
         }
         else if (choice == "2") {
             HandleMultiplayerMenu();
         }
         else if (choice == "3") {
-            HandleStoreMenu(store, overseer);
-        }
-        else if (choice == "4") {
             HandleOptionsMenu(settings);
         }
-        else if (choice == "5" || choice == "q" || choice == "Q") {
+        else if (choice == "4" || choice == "q" || choice == "Q") {
             break;
         }
     }
+
     return 0;
 }
+
 
 
 

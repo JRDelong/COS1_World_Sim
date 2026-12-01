@@ -27,7 +27,7 @@
     <ClInclude Include="Headers\LifeEventSystem.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="WorldData.h">
+    <ClInclude Include="Headers\WorldData.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>
@@ -47,7 +47,7 @@
     <ClCompile Include="Source\LifeEventSystem.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="WorldData.cpp">
+    <ClCompile Include="Source\WorldData.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
