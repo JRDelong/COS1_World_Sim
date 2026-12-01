@@ -1,7 +1,11 @@
 #include "Sim.h"
+#include <conio.h>
+#include <chrono>
+#include <thread>
 #include <algorithm>
-#include <cstdlib>
 #include <iostream>
+#include <string>
+#include <cstdlib>
 
 Sim::Sim()
     : currentTick(0),
@@ -36,19 +40,18 @@ bool Sim::TryApplyGuidance(Agent& agent) {
     }
 
     AgentGoal whisper = agent.suggestedGoal;
-    agent.hasGuidance = false; // Consume the whisper this tick
+    agent.hasGuidance = false;
 
     int consumption = std::max(1, agent.population / 3);
     int emergencyFood = consumption * 2;
 
-    // 1. Survival instinct overrides non-food whispers during famine
+
     if (agent.food < emergencyFood && whisper != AgentGoal::Forage && whisper != AgentGoal::Farm) {
         LogEvent(EventCategory::Civilization,
             agent.name + " ignored the Overseer's guidance to " + GoalToString(whisper) + " due to hunger.");
         return false;
     }
 
-    // 2. Calculate compliance chance based on personality & pride
     int complianceChance = 55;
 
     if (whisper == AgentGoal::Raid) {
@@ -77,7 +80,7 @@ bool Sim::TryApplyGuidance(Agent& agent) {
     }
 
     if (agent.population >= 60) {
-        complianceChance -= 15; // Large empires are prouder and more independent
+        complianceChance -= 15; 
     }
 
     complianceChance = ClampValue(complianceChance, 10, 90);
@@ -89,7 +92,6 @@ bool Sim::TryApplyGuidance(Agent& agent) {
         return false;
     }
 
-    // 3. Agent heeds the whisper — pick an appropriate target sector
     agent.currentGoal = whisper;
     agent.targetSectorId = agent.homeSectorId;
 
@@ -252,49 +254,178 @@ void Sim::RenderGuidanceMenu() {
     PauseForEnter("Whisper sent! Advance a tick to see if they heed or ignore it...");
 }
 
-void Sim::RunObserverSession(Player& overseer, const GameSettings& settings) {
+
+void Sim::RunObserverSession(Player& overseer, const GameSettings& settings)
+{
+    using clock = std::chrono::steady_clock;
+
     ProcessAchievements(&overseer);
 
     bool running = true;
-    while (running) {
-        RenderHUD(overseer, settings);
+    bool paused = false;
 
-        std::string input;
-        if (!std::getline(std::cin, input)) {
+    // Simulation speed: 1, 2, or 5 ticks per second.
+    int speedMultiplier = 1;
+
+    // One simulation tick per second at 1x.
+    constexpr double secondsPerTick = 1.0;
+
+    auto previousFrame = clock::now();
+    auto lastRender = clock::now();
+
+    std::chrono::duration<double> accumulator(0.0);
+
+    while (running)
+    {
+        auto now = clock::now();
+
+        std::chrono::duration<double> elapsed = now - previousFrame;
+        previousFrame = now;
+
+        // Do not let a long pause or debugger break cause a huge catch-up.
+        const double elapsedSeconds =
+            std::min(elapsed.count(), 0.25);
+
+        // ---------------------------------------------------------
+        // INPUT
+        // ---------------------------------------------------------
+        while (_kbhit())
+        {
+            int key = _getch();
+
+            // Handle extended keyboard keys.
+            if (key == 0 || key == 224)
+            {
+                _getch();
+                continue;
+            }
+
+            char command = static_cast<char>(key);
+
+            switch (command)
+            {
+            case 'q':
+            case 'Q':
+                running = false;
+                break;
+
+            case 'p':
+            case 'P':
+                paused = !paused;
+                accumulator = std::chrono::duration<double>(0.0);
+                break;
+
+            case '1':
+                speedMultiplier = 1;
+                break;
+
+            case '2':
+                speedMultiplier = 2;
+                break;
+
+            case '5':
+                speedMultiplier = 5;
+                break;
+
+            case 'f':
+            case 'F':
+                AdvanceTicks(settings.fastForwardStep, &overseer);
+                accumulator = std::chrono::duration<double>(0.0);
+                break;
+
+            case '\r':
+            case '\n':
+                // Enter manually advances one tick.
+                StepSingleTick(&overseer);
+                accumulator = std::chrono::duration<double>(0.0);
+                break;
+
+            case 'g':
+            case 'G':
+                // Menus are blocking, so the simulation pauses here.
+                paused = true;
+                RenderGuidanceMenu();
+                accumulator = std::chrono::duration<double>(0.0);
+                previousFrame = clock::now();
+                break;
+
+            case 'a':
+            case 'A':
+                paused = true;
+                RenderAchievementsScreen(overseer);
+                accumulator = std::chrono::duration<double>(0.0);
+                previousFrame = clock::now();
+                break;
+            }
+        }
+
+        if (!running)
+        {
             break;
         }
 
-        if (input.empty()) {
-            StepSingleTick(&overseer);
-        }
-        else if (input == "f" || input == "F") {
-            AdvanceTicks(settings.fastForwardStep, &overseer);
-        }
-        else if (input == "a" || input == "A") {
-            RenderAchievementsScreen(overseer);
-        }
-        else if (input == "q" || input == "Q") {
-            running = false;
-        }
-        else if (input == "g" || input == "G") {
-            RenderGuidanceMenu();
-        }
-
-        else 
+        // ---------------------------------------------------------
+        // SIMULATION
+        // ---------------------------------------------------------
+        if (!paused)
         {
-            char* endPtr = nullptr;
-            long ticks = std::strtol(input.c_str(), &endPtr, 10);
-            if (endPtr != input.c_str() && *endPtr == '\0' && ticks > 0) 
+            accumulator += std::chrono::duration<double>(
+                elapsedSeconds * speedMultiplier);
+
+            const double tickInterval = secondsPerTick;
+
+            // Limit catch-up work per frame. Any remaining time stays
+            // in the accumulator and is processed on following frames.
+            int ticksThisFrame = 0;
+            constexpr int maxTicksPerFrame = 5;
+
+            while (accumulator.count() >= tickInterval &&
+                ticksThisFrame < maxTicksPerFrame)
             {
-                if (ticks > 500) 
-                {
-                    ticks = 500;
-                }
-                AdvanceTicks(static_cast<int>(ticks), &overseer);
+                StepSingleTick(&overseer);
+
+                accumulator -= std::chrono::duration<double>(
+                    tickInterval);
+
+                ++ticksThisFrame;
             }
         }
+
+        // ---------------------------------------------------------
+        // DISPLAY
+        // ---------------------------------------------------------
+        auto renderElapsed = now - lastRender;
+
+        // Render at roughly 4 frames per second, not every loop.
+        if (renderElapsed >= std::chrono::milliseconds(250))
+        {
+            RenderHUD(overseer, settings);
+
+            std::cout
+                << "\n  Simulation: "
+                << (paused ? "PAUSED" : "RUNNING")
+                << " | Speed: "
+                << speedMultiplier
+                << "x\n";
+
+            std::cout
+                << "  [P] Pause/Resume"
+                << " | [1] 1x"
+                << " | [2] 2x"
+                << " | [5] 5x"
+                << " | [Enter] +1 Tick"
+                << " | [F] Fast Forward"
+                << " | [G] Guidance"
+                << " | [A] Achievements"
+                << " | [Q] Quit\n";
+
+            lastRender = now;
+        }
+        std::this_thread::sleep_for(
+            std::chrono::milliseconds(10));
     }
 }
+
 
 void Sim::AdvanceTicks(int tickCount, Player* overseer) {
     if (tickCount <= 0) {
@@ -880,11 +1011,11 @@ void Sim::RenderHUD(const Player& overseer, const GameSettings& settings) const 
     }
 
     std::cout << "\n-----------------------------------------------------------------\n";
+    std::cout << "  [P] Pause/Resume | [1] 1x | [2] 2x | [5] 5x\n";
     std::cout << "  [Enter] +1 Tick | [F] +" << settings.fastForwardStep
-        << " Ticks | [Number] +N Ticks\n";
-    std::cout << "  [G] Divine Guidance | [A] Achievements | [Q] Quit to Menu\n";
+        << " Ticks\n";
+    std::cout << "  [G] Guidance | [A] Achievements | [Q] Quit\n";
     std::cout << "-----------------------------------------------------------------\n";
-    std::cout << "Command: ";
 
 }
 void Sim::RenderAchievementsScreen(const Player& overseer) const {

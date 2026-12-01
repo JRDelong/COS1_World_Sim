@@ -145,13 +145,13 @@
   <ItemGroup>
     <ClInclude Include="Headers\Achievement.h" />
     <ClInclude Include="Headers\Biome.h" />
+    <ClInclude Include="Headers\MainMenu.h" />
     <ClInclude Include="Headers\Player.h" />
     <ClInclude Include="Headers\Race.h" />
     <ClInclude Include="Headers\Sim.h" />
     <ClInclude Include="Headers\Store.h" />
     <ClInclude Include="Headers\Sys_creation.h" />
     <ClInclude Include="Headers\World_Creation.h" />
-    <ClInclude Include="MainMenu.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="Source\Achievement.cpp" />
