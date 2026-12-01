@@ -1,5 +1,6 @@
 #pragma once
 
+#include "LifeEventSystem.h"
 #include "Achievement.h"
 #include "Biome.h"
 #include "MainMenu.h"
@@ -117,6 +118,7 @@ private:
     std::vector<WorldModifier> activeModifiers;
     std::vector<SimEvent> eventLog;
     Achievement achievement;
+    LifeEventSystem lifeEventSystem;
 
     void UpdateModifiers();
     void UpdateResources();
