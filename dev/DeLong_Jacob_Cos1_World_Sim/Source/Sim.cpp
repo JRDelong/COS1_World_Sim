@@ -35,6 +35,8 @@ void Sim::StepSingleTick(Overseer* overseer) {
             continue;
         }
 
+        ++agent.ticksSinceLastCrisis;
+
         if (aggressionDrift != 0) {
             agent.aggression = ClampValue(agent.aggression + aggressionDrift, 0, 100);
         }
@@ -51,7 +53,28 @@ void Sim::StepSingleTick(Overseer* overseer) {
             continue;
         }
 
-        const Sector& home = sectors[agent.homeSectorId];
+        // Find strongest ally and worst rival to provide social context for life events
+        std::string strongestAlly;
+        int bestAllyRel = 34;
+        std::string worstRival;
+        int worstRivalRel = -24;
+
+        for (size_t other = 0; other < agents.size(); ++other) {
+            if (other == i || agents[other].population <= 0) {
+                continue;
+            }
+            int rel = GetRelation(agent, agents[other].id);
+            if (rel > bestAllyRel) {
+                bestAllyRel = rel;
+                strongestAlly = agents[other].name;
+            }
+            if (rel < worstRivalRel) {
+                worstRivalRel = rel;
+                worstRival = agents[other].name;
+            }
+        }
+
+        const Sector& home = sectors[static_cast<std::size_t>(agent.homeSectorId)];
 
         LifeEventResult event = lifeEventSystem.TryGenerateEvent(
             currentTick,
@@ -63,7 +86,11 @@ void Sim::StepSingleTick(Overseer* overseer) {
             agent.population,
             agent.food,
             agent.materials,
-            agent.aggression
+            agent.aggression,
+            agent.ticksSinceLastCrisis,
+            GoalToString(agent.currentGoal),
+            strongestAlly,
+            worstRival
         );
 
         if (!event.occurred) {
@@ -74,6 +101,10 @@ void Sim::StepSingleTick(Overseer* overseer) {
         agent.food = std::max(0, agent.food + event.foodDelta);
         agent.materials = std::max(0, agent.materials + event.materialsDelta);
         agent.aggression = ClampValue(agent.aggression + event.aggressionDelta, 0, 100);
+
+        if (event.triggersCrisis) {
+            agent.ticksSinceLastCrisis = 0;
+        }
 
         LogEvent(EventCategory::Civilization, event.message);
 
@@ -91,8 +122,10 @@ void Sim::StepSingleTick(Overseer* overseer) {
         }
     }
 
+    ProcessInterFactionReactions();
     ProcessAchievements(overseer);
 }
+
 
 void Sim::EvaluateMilestones(Overseer* overseer) {
     ProcessAchievements(overseer);
@@ -468,13 +501,17 @@ void Sim::EvaluateAgentNeeds(Agent& agent) {
     if (sectors.empty()) {
         return;
     }
+
     if (TryApplyGuidance(agent)) {
         return;
     }
+
     int consumption = std::max(1, agent.population / 3);
     int emergencyFood = consumption * 2;
     int safeFoodBuffer = consumption + 15;
     agent.targetSectorId = agent.homeSectorId;
+
+    // 1. Emergency survival: Forage wild food before starvation hits
     if (agent.food < emergencyFood) {
         int bestFood = 14;
         int bestSector = -1;
@@ -490,6 +527,8 @@ void Sim::EvaluateAgentNeeds(Agent& agent) {
             return;
         }
     }
+
+    // 2. Build a safe food reserve via Farming
     if (agent.food < safeFoodBuffer) {
         agent.currentGoal = AgentGoal::Farm;
         int bestRegen = -1;
@@ -504,9 +543,25 @@ void Sim::EvaluateAgentNeeds(Agent& agent) {
         }
         return;
     }
+
+    // 3. Post-crisis bracing: Fortify defenses right after a raid or disaster
+    if (agent.ticksSinceLastCrisis <= 2 && agent.materials < 30) {
+        agent.currentGoal = AgentGoal::Fortify;
+        int bestMat = -1;
+        for (size_t i = 0; i < sectors.size(); ++i) {
+            if (sectors[i].ownerAgentId == agent.id && sectors[i].materialSupply > bestMat) {
+                bestMat = sectors[i].materialSupply;
+                agent.targetSectorId = sectors[i].id;
+            }
+        }
+        return;
+    }
+
+    // 4. Peaceful expansion into open sectors
     if (agent.materials >= 20) {
         int bestScore = -1000;
         int bestSector = -1;
+
         for (size_t i = 0; i < sectors.size(); ++i) {
             if (sectors[i].ownerAgentId == -1) {
                 int score = CalculateBiomeHarmony(agent, sectors[i]) + sectors[i].foodSupply;
@@ -516,30 +571,86 @@ void Sim::EvaluateAgentNeeds(Agent& agent) {
                 }
             }
         }
+
         if (bestSector != -1) {
             agent.currentGoal = AgentGoal::Expand;
             agent.targetSectorId = bestSector;
             return;
         }
     }
-    if (agent.aggression >= 60 && agent.population >= 22) {
-        for (size_t i = 0; i < sectors.size(); ++i) {
-            if (sectors[i].ownerAgentId != -1 && sectors[i].ownerAgentId != agent.id) {
-                agent.currentGoal = AgentGoal::Raid;
-                agent.targetSectorId = sectors[i].id;
-                return;
+
+    // 5. Targeted Raids: Retaliate against hated attackers or prey on weakened rivals
+    int bestRaidSector = -1;
+    int bestTargetPriority = -1000;
+
+    for (size_t i = 0; i < sectors.size(); ++i) {
+        int ownerId = sectors[i].ownerAgentId;
+        if (ownerId == -1 || ownerId == agent.id || ownerId >= static_cast<int>(agents.size())) {
+            continue;
+        }
+
+        const Agent& rival = agents[static_cast<std::size_t>(ownerId)];
+        if (rival.population <= 0) {
+            continue;
+        }
+
+        int rel = GetRelation(agent, rival.id);
+
+        // Never betray an ally
+        if (rel >= 35) {
+            continue;
+        }
+
+        bool isVengeanceTarget = (agent.lastAttackerId == rival.id && rel <= -25);
+        bool isWeakTarget = (rival.food == 0 || rival.population <= 14);
+        bool wantsToRaid =
+            (isVengeanceTarget && agent.aggression >= 40 && agent.population >= 18) ||
+            (isWeakTarget && agent.aggression >= 50 && agent.population >= 18) ||
+            (agent.aggression >= 60 && agent.population >= 22);
+
+        if (wantsToRaid) {
+            int priority = -rel;
+            if (isVengeanceTarget) priority += 50;
+            if (isWeakTarget) priority += 30;
+            if (sectors[i].id != rival.homeSectorId) priority += 15; // Prefer outer colonies first
+
+            if (priority > bestTargetPriority) {
+                bestTargetPriority = priority;
+                bestRaidSector = sectors[i].id;
             }
         }
     }
-    if (agent.materials < 25) {
+
+    if (bestRaidSector != -1) {
+        agent.currentGoal = AgentGoal::Raid;
+        agent.targetSectorId = bestRaidSector;
+        return;
+    }
+
+    // 6. Diplomatic Trade: Prefer allies or neutral neighbors with surplus materials
+    if (agent.materials < 25 && agent.food >= 15) {
+        int bestTradeSector = -1;
+        int bestTradeRel = -1000;
+
         for (size_t i = 0; i < agents.size(); ++i) {
-            if (agents[i].id != agent.id && agents[i].population > 0 && agents[i].aggression < 65 && agents[i].materials >= 15) {
-                agent.currentGoal = AgentGoal::Trade;
-                agent.targetSectorId = agents[i].homeSectorId;
-                return;
+            if (agents[i].id == agent.id || agents[i].population <= 0 || agents[i].materials < 10) {
+                continue;
+            }
+            int rel = GetRelation(agent, agents[i].id);
+            if (rel >= -20 && agents[i].aggression < 70 && rel > bestTradeRel) {
+                bestTradeRel = rel;
+                bestTradeSector = agents[i].homeSectorId;
             }
         }
+
+        if (bestTradeSector != -1) {
+            agent.currentGoal = AgentGoal::Trade;
+            agent.targetSectorId = bestTradeSector;
+            return;
+        }
     }
+
+    // 7. Default: Fortify and stockpile materials
     agent.currentGoal = AgentGoal::Fortify;
     agent.targetSectorId = agent.homeSectorId;
     int bestMat = -1;
@@ -550,6 +661,7 @@ void Sim::EvaluateAgentNeeds(Agent& agent) {
         }
     }
 }
+
 void Sim::ExecuteAgentAction(Agent& agent) {
     if (agent.targetSectorId < 0 ||
         agent.targetSectorId >= static_cast<int>(sectors.size())) {
@@ -870,6 +982,73 @@ int Sim::ClampValue(int value, int minVal, int maxVal) const {
         return maxVal;
     }
     return value;
+}
+int Sim::GetRelation(const Agent& a, int otherId) const {
+    auto it = a.relations.find(otherId);
+    return (it != a.relations.end()) ? it->second : 0;
+}
+
+void Sim::ModifyRelation(Agent& a, Agent& b, int delta) {
+    a.relations[b.id] = ClampValue(GetRelation(a, b.id) + delta, -100, 100);
+    b.relations[a.id] = ClampValue(GetRelation(b, a.id) + delta, -100, 100);
+}
+void Sim::ProcessInterFactionReactions() {
+    for (size_t i = 0; i < agents.size(); ++i) {
+        Agent& actor = agents[i];
+        if (actor.population <= 0) {
+            continue;
+        }
+
+        if (actor.food == 0) {
+            for (size_t j = 0; j < agents.size(); ++j) {
+                if (i == j || agents[j].population <= 0) {
+                    continue;
+                }
+                Agent& neighbor = agents[j];
+                int rel = GetRelation(actor, neighbor.id);
+
+                if (rel >= 35 && neighbor.food >= 60) {
+                    neighbor.food -= 15;
+                    actor.food += 15;
+                    ModifyRelation(actor, neighbor, 15);
+                    LogEvent(
+                        EventCategory::Civilization,
+                        "Seeing the " + actor.name + " starving, the " + neighbor.name +
+                        " dispatched an emergency caravan of food!"
+                    );
+                    break;
+                }
+
+                if (rel >= -10 && neighbor.food >= 50 && actor.population > 8) {
+                    actor.population -= 2;
+                    neighbor.population += 2;
+                    neighbor.adaptability = ClampValue(neighbor.adaptability + 1, 0, 100);
+                    LogEvent(
+                        EventCategory::Civilization,
+                        "Famine drove families from the " + actor.name +
+                        " to seek refuge among the " + neighbor.name + "."
+                    );
+                    break;
+                }
+            }
+        }
+
+        if (currentTick % 6 == 0 && actor.food >= 50) {
+            for (size_t j = i + 1; j < agents.size(); ++j) {
+                if (agents[j].population > 0 && agents[j].food >= 50 &&
+                    GetRelation(actor, agents[j].id) >= 60) {
+                    actor.aggression = ClampValue(actor.aggression - 4, 0, 100);
+                    agents[j].aggression = ClampValue(agents[j].aggression - 4, 0, 100);
+                    LogEvent(
+                        EventCategory::Civilization,
+                        "The " + actor.name + " and " + agents[j].name +
+                        " celebrated a grand festival of friendship, easing tensions across the realm."
+                    );
+                    break;
+                }
+            }
+        }
+    }
 }
 
 

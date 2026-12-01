@@ -1,219 +1,136 @@
 
 #include "LifeEventSystem.h"
+#include <vector>
 
-#include <algorithm>
-#include <cctype>
-
-LifeEventSystem::LifeEventSystem()
-    : randomEngine(std::random_device{}()) {
-}
-
-int LifeEventSystem::RandomInt(int minimum, int maximum) {
-    std::uniform_int_distribution<int> distribution(minimum, maximum);
-    return distribution(randomEngine);
-}
-
-bool LifeEventSystem::ContainsIgnoreCase(
-    const std::string& value,
-    const std::string& search
-) const {
-    std::string a = value;
-    std::string b = search;
-
-    std::transform(a.begin(), a.end(), a.begin(),
-        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-
-    std::transform(b.begin(), b.end(), b.begin(),
-        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-
-    return a.find(b) != std::string::npos;
+unsigned int LifeEventSystem::HashState(int tick, int agentId, int pop, int food) const {
+    unsigned int h = static_cast<unsigned int>(tick * 2654435761u);
+    h ^= static_cast<unsigned int>((agentId + 11) * 2246822519u);
+    h ^= static_cast<unsigned int>((pop + 37) * 3266489917u);
+    h ^= static_cast<unsigned int>((food + 53) * 668265263u);
+    h ^= (h >> 15);
+    return h;
 }
 
 LifeEventResult LifeEventSystem::TryGenerateEvent(
     int currentTick,
     int agentId,
-    const std::string& civilizationName,
+    const std::string& factionName,
     const std::string& speciesName,
-    const std::string& sectorName,
+    const std::string& regionName,
     const std::string& biomeName,
     int population,
     int food,
     int materials,
-    int aggression
-) {
+    int aggression,
+    int ticksSinceLastCrisis,
+    const std::string& currentGoalName,
+    const std::string& allyName,
+    const std::string& rivalName
+) const {
     LifeEventResult result;
+    unsigned int roll = HashState(currentTick, agentId, population, food) % 100u;
 
-    if (population <= 0 || agentId < 0) {
+    // ~28% base chance per tick so the Chronicle stays meaningful without spam
+    if (roll >= 28u) {
         return result;
     }
 
-    auto cooldown = nextAllowedEventTick.find(agentId);
+    std::vector<LifeEventResult> pool;
 
-    if (cooldown != nextAllowedEventTick.end() &&
-        currentTick < cooldown->second) {
-        return result;
+    // 1. Post-Crisis Recovery & Grief Events
+    if (ticksSinceLastCrisis <= 3) {
+        pool.push_back({
+            true,
+            "Elders of the " + factionName + " held a solemn vigil in " + regionName +
+            " to honor those lost in recent turmoil.",
+            0, 0, 0, -2, false
+            });
+        pool.push_back({
+            true,
+            "Craftsmen of the " + factionName + " reinforced watchtowers and barricades across " + regionName + ".",
+            0, 0, 4, 2, false
+            });
     }
 
-    // Only a 16% chance of a life event on an eligible tick.
-    if (RandomInt(1, 100) > 16) {
-        return result;
+    // 2. Rival-Reactive Events
+    if (!rivalName.empty()) {
+        pool.push_back({
+            true,
+            "Scouts of the " + factionName + " spotted " + rivalName +
+            " warbands near the borders of " + regionName + ", stoking fear and anger.",
+            0, 0, 0, 5, false
+            });
+        if (aggression >= 55) {
+            pool.push_back({
+                true,
+                "Young warriors of the " + factionName + " demanded vengeance against the " + rivalName + ".",
+                0, 0, 0, 4, false
+                });
+        }
     }
 
-    nextAllowedEventTick[agentId] = currentTick + RandomInt(3, 6);
-
-    std::string member = "A member of the " + civilizationName;
-
-    if (!speciesName.empty()) {
-        member += " (" + speciesName + ")";
+    // 3. Ally-Reactive Events
+    if (!allyName.empty()) {
+        pool.push_back({
+            true,
+            "Artisans from the " + allyName + " visited " + regionName +
+            ", sharing tools and stories with the " + factionName + ".",
+            0, 3, 3, -3, false
+            });
     }
 
-    bool nearRiver = ContainsIgnoreCase(biomeName, "river");
-    bool nearForest = ContainsIgnoreCase(biomeName, "forest") ||
-        ContainsIgnoreCase(biomeName, "woodland");
-    bool nearMountain = ContainsIgnoreCase(biomeName, "mountain") ||
-        ContainsIgnoreCase(biomeName, "highland");
-
-    int eventType = RandomInt(0, 9);
-
-    // Context-sensitive event selection.
-    if (food < 8 && RandomInt(1, 100) <= 65) {
-        eventType = 4;
+    // 4. Goal & Resource-Reactive Events
+    if (currentGoalName == "Expanding") {
+        pool.push_back({
+            true,
+            "Pioneers of the " + factionName + " blazed new trails out of " + regionName +
+            ", charting the wild " + biomeName + " frontier.",
+            1, 0, 0, 0, false
+            });
     }
-    else if (nearRiver && RandomInt(1, 100) <= 25) {
-        eventType = 3;
+    else if (currentGoalName == "Farming" || currentGoalName == "Foraging") {
+        pool.push_back({
+            true,
+            "A sudden warm rain blessed the " + biomeName + " soils of " + regionName +
+            ", yielding an unexpected surplus for the " + factionName + ".",
+            0, 8, 0, -1, false
+            });
     }
-    else if (population >= 8 && food >= population &&
-        RandomInt(1, 100) <= 20) {
-        eventType = 8;
-    }
-    else if (materials < 5 && RandomInt(1, 100) <= 20) {
-        eventType = 6;
-    }
-    else if (aggression >= 70 && RandomInt(1, 100) <= 20) {
-        eventType = 7;
-    }
-
-    switch (eventType) {
-    case 0:
-        result.message = member +
-            " went for a quiet walk through " + sectorName +
-            ", taking in the sights beyond the settlement.";
-        break;
-
-    case 1:
-        result.message = member +
-            " spent part of the day talking with neighbors. "
-            "The gathering ended in laughter.";
-        break;
-
-    case 2:
-        if (nearForest) {
-            result.message = member +
-                " wandered beneath the trees near " + sectorName +
-                " and returned with stories of unfamiliar animal tracks.";
-        }
-        else if (nearMountain) {
-            result.message = member +
-                " climbed a nearby rise overlooking " + sectorName +
-                " before returning home.";
-        }
-        else {
-            result.message = member +
-                " explored the outskirts of " + sectorName +
-                " and discovered a place they had never visited before.";
-        }
-        break;
-
-    case 3:
-        if (nearRiver) {
-            result.message = member +
-                " slipped on the wet riverbank near " + sectorName +
-                " and fell into the water. They managed to reach shore, "
-                "but lost some of the food they were carrying.";
-        }
-        else {
-            result.message = member +
-                " slipped on uneven ground near " + sectorName +
-                " and returned home sore and shaken.";
-        }
-
-        result.foodDelta = -2;
-        break;
-
-    case 4:
-        result.message = member +
-            " found a patch of edible berries and wild plants near " +
-            sectorName +
-            " and brought some back to the settlement.";
-
-        result.foodDelta = 3;
-        break;
-
-    case 5:
-        result.message = member +
-            " noticed that a neighbor was struggling and stopped to help. "
-            "Their small act of kindness lifted the settlement's spirits.";
-        break;
-
-    case 6:
-        if (nearForest) {
-            result.message = member +
-                " discovered useful fallen branches and materials "
-                "while exploring the woodland around " + sectorName + ".";
-        }
-        else {
-            result.message = member +
-                " found useful materials near " + sectorName +
-                " while exploring the surrounding land.";
-        }
-
-        result.materialsDelta = 2;
-        break;
-
-    case 7:
-        result.message =
-            "A disagreement broke out between members of the " +
-            civilizationName +
-            " over a minor matter. The argument soon passed, "
-            "though tempers remain a little strained.";
-
-        result.aggressionDelta = 1;
-        break;
-
-    case 8:
-        if (population >= 8 && food >= population) {
-            result.message =
-                "There was joyful news among the " +
-                civilizationName +
-                ": a new child was welcomed into the community.";
-
-            result.populationDelta = 1;
-        }
-        else {
-            result.message = member +
-                " spent the evening telling stories around the fire "
-                "while others listened.";
-        }
-        break;
-
-    case 9:
-        if (population > 5 && food < population) {
-            result.message =
-                "Several members of the " + civilizationName +
-                " have been feeling unwell as supplies run low. "
-                "The community has slowed its activities while they recover.";
-
-            result.populationDelta = -1;
-        }
-        else {
-            result.message = member +
-                " noticed an unusual change in the weather over " +
-                sectorName +
-                " and warned others to secure their belongings.";
-        }
-        break;
+    else if (currentGoalName == "Fortifying" && materials >= 25) {
+        pool.push_back({
+            true,
+            "Stonewrights of the " + factionName + " raised a grand hall in " + regionName +
+            ", inspiring pride across the settlement.",
+            1, 0, -5, -2, false
+            });
     }
 
-    result.occurred = true;
-    return result;
+    // 5. Hunger / Scarcity Crisis Event
+    if (food <= population / 2) {
+        pool.push_back({
+            true,
+            "Spoiled grain stores sparked panic in " + regionName +
+            ", testing the resolve of the " + factionName + ".",
+            -1, -4, 0, 4, true
+            });
+    }
+
+    // 6. General Lived-Experience Fallback Events
+    pool.push_back({
+        true,
+        "A disagreement broke out between members of the " + factionName +
+        " over a minor matter in " + regionName + ". Tempers soon cooled.",
+        0, 0, 0, 1, false
+        });
+    pool.push_back({
+        true,
+        "A member of the " + factionName + " (" + speciesName +
+        ") went for a quiet walk through " + regionName + ", taking in the sights of the " + biomeName + ".",
+        0, 0, 0, -1, false
+        });
+
+    unsigned int pick = (HashState(currentTick + 7, agentId, materials, aggression) >> 8) %
+        static_cast<unsigned int>(pool.size());
+    return pool[pick];
 }
+

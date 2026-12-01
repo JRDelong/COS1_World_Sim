@@ -3,6 +3,7 @@
 #include "LifeEventSystem.h"
 #include "WorldData.h"
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 enum class AgentGoal {
@@ -55,8 +56,11 @@ struct Agent {
 
     bool hasGuidance = false;
     AgentGoal suggestedGoal = AgentGoal::Farm;
-};
 
+    std::unordered_map<int, int> relations;
+    int lastAttackerId = -1;
+    int ticksSinceLastCrisis = 99;
+};
 
 struct WorldModifier {
     std::string id;
@@ -100,7 +104,6 @@ public:
         const std::string& bonusSummary = "",
         Overseer* overseer = nullptr);
 
-
     void ApplyWorldModifier(const WorldModifier& modifier);
     bool HasActiveModifier(const std::string& modifierId) const;
     bool SuggestAgentGoal(int agentId, AgentGoal goal);
@@ -113,6 +116,7 @@ public:
     const std::vector<WorldModifier>& GetActiveModifiers() const;
     const AchievementTracker& GetAchievements() const;
     std::vector<SimEvent> GetRecentEvents(int maxCount) const;
+    int GetRelation(const Agent& a, int otherId) const;
 
     static std::string GoalToString(AgentGoal goal);
     static std::string CategoryTag(EventCategory cat);
@@ -136,8 +140,10 @@ private:
     void EvaluateAgentNeeds(Agent& agent);
     void ExecuteAgentAction(Agent& agent);
     void UpdatePopulationAndTraits(Agent& agent);
+    void ProcessInterFactionReactions();
     void ProcessAchievements(Overseer* overseer);
 
+    void ModifyRelation(Agent& a, Agent& b, int delta);
     bool TryApplyGuidance(Agent& agent);
     int ComputeDeterministicRoll(int salt) const;
     int GetTotalFoodRegenMod() const;
@@ -149,6 +155,7 @@ private:
     void LogEvent(EventCategory category, const std::string& text);
     int ClampValue(int value, int minVal, int maxVal) const;
 };
+
 
 
 

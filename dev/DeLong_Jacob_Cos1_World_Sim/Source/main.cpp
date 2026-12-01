@@ -570,34 +570,64 @@ namespace {
                 " | Mat: " + std::to_string(sectors[i].materialSupply),
                 width);
         }
-        AppendWrappedPaddedLine(lines, "    AppendWrappedPaddedLine(lines, "[CIVILIZATIONS]", width);
-            for (size_t i = 0; i < agents.size(); ++i) {
-                if (agents[i].population <= 0) {
-                    AppendWrappedPaddedLine(lines,
-                        "  * " + agents[i].name + " (" + agents[i].species + ") - EXTINCT",
-                        width);
+        AppendWrappedPaddedLine(lines, "[CIVILIZATIONS]", width);
+        for (size_t i = 0; i < agents.size(); ++i) {
+            if (agents[i].population <= 0) {
+                AppendWrappedPaddedLine(lines,
+                    "  * " + agents[i].name + " (" + agents[i].species + ") - EXTINCT",
+                    width);
+                continue;
+            }
+
+            std::string regionName = "Unknown";
+            if (agents[i].homeSectorId >= 0 && agents[i].homeSectorId < static_cast<int>(sectors.size())) {
+                regionName = sectors[static_cast<std::size_t>(agents[i].homeSectorId)].name;
+            }
+
+            std::string civLine =
+                "  * [" + std::to_string(agents[i].id) + "] " + agents[i].name +
+                " (" + agents[i].species + " | Pref: " + WorldCatalog::BiomeToString(agents[i].preferredBiome) + ")" +
+                " | Pop: " + std::to_string(agents[i].population) +
+                " | Food: " + std::to_string(agents[i].food) +
+                " | Mat: " + std::to_string(agents[i].materials) +
+                " | Aggr: " + std::to_string(agents[i].aggression) +
+                " | Region: " + regionName;
+
+            if (!agents[i].bonusSummary.empty()) {
+                civLine += " | Perk: " + agents[i].bonusSummary;
+            }
+            if (agents[i].hasGuidance) {
+                civLine += " [Whisper: " + Sim::GoalToString(agents[i].suggestedGoal) + "]";
+            }
+
+            // Gather Allies (rel >= 35) and Rivals (rel <= -25)
+            std::string allies;
+            std::string rivals;
+            for (size_t j = 0; j < agents.size(); ++j) {
+                if (i == j || agents[j].population <= 0) {
                     continue;
                 }
-                std::string regionName = "Unknown";
-                if (agents[i].homeSectorId >= 0 && agents[i].homeSectorId < static_cast<int>(sectors.size())) {
-                    regionName = sectors[static_cast<std::size_t>(agents[i].homeSectorId)].name;
+                int rel = sim.GetRelation(agents[i], agents[j].id);
+                if (rel >= 35) {
+                    if (!allies.empty()) allies += ", ";
+                    allies += agents[j].name;
                 }
-                std::string civLine =
-                    "  * [" + std::to_string(agents[i].id) + "] " + agents[i].name +
-                    " (" + agents[i].species + " | Pref: " + WorldCatalog::BiomeToString(agents[i].preferredBiome) + ")" +
-                    " | Pop: " + std::to_string(agents[i].population) +
-                    " | Food: " + std::to_string(agents[i].food) +
-                    " | Mat: " + std::to_string(agents[i].materials) +
-                    " | Aggr: " + std::to_string(agents[i].aggression) +
-                    " | Region: " + regionName;
-                if (!agents[i].bonusSummary.empty()) {
-                    civLine += " | Perk: " + agents[i].bonusSummary;
+                else if (rel <= -25) {
+                    if (!rivals.empty()) rivals += ", ";
+                    rivals += agents[j].name;
                 }
-                if (agents[i].hasGuidance) {
-                    civLine += " [Whisper: " + Sim::GoalToString(agents[i].suggestedGoal) + "]";
-                }
-                AppendWrappedPaddedLine(lines, civLine, width);
             }
+
+            if (!allies.empty()) {
+                civLine += " | Allies: " + allies;
+            }
+            if (!rivals.empty()) {
+                civLine += " | Rivals: " + rivals;
+            }
+
+            AppendWrappedPaddedLine(lines, civLine, width);
+        }
+
         std::vector<std::string> footer;
         AppendWrappedPaddedLine(footer, "-----------------------------------------------------------------", width);
         AppendWrappedPaddedLine(footer,
