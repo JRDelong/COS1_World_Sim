@@ -1,3 +1,6 @@
+#define NOMINMAX
+#include <windows.h>
+
 #include "MainMenu.h"
 #include "Sim.h"
 #include "Store.h"
@@ -14,7 +17,100 @@
 namespace {
 
     void ClearConsole() {
-        std::system("cls");
+        HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+        CONSOLE_SCREEN_BUFFER_INFO csbi;
+        DWORD written = 0;
+
+        if (GetConsoleScreenBufferInfo(hOut, &csbi)) {
+            DWORD cellCount = static_cast<DWORD>(csbi.dwSize.X) * static_cast<DWORD>(csbi.dwSize.Y);
+            COORD home = { 0, 0 };
+            FillConsoleOutputCharacterA(hOut, ' ', cellCount, home, &written);
+            FillConsoleOutputAttribute(hOut, csbi.wAttributes, cellCount, home, &written);
+            SetConsoleCursorPosition(hOut, home);
+        }
+    }
+
+    void MoveCursorWindowTop() {
+        HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+        CONSOLE_SCREEN_BUFFER_INFO csbi;
+        if (GetConsoleScreenBufferInfo(hOut, &csbi)) {
+            COORD topLeft = { csbi.srWindow.Left, csbi.srWindow.Top };
+            SetConsoleCursorPosition(hOut, topLeft);
+        }
+    }
+
+    void SetCursorVisible(bool visible) {
+        HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+        CONSOLE_CURSOR_INFO cursorInfo;
+        if (GetConsoleCursorInfo(hOut, &cursorInfo)) {
+            cursorInfo.bVisible = visible ? TRUE : FALSE;
+            SetConsoleCursorInfo(hOut, &cursorInfo);
+        }
+    }
+
+    int GetVisibleConsoleWidth() {
+        HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+        CONSOLE_SCREEN_BUFFER_INFO csbi;
+        if (GetConsoleScreenBufferInfo(hOut, &csbi)) {
+            int width = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+            if (width > 20) {
+                return width - 1;
+            }
+        }
+        return 119;
+    }
+
+    int GetVisibleConsoleHeight() {
+        HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+        CONSOLE_SCREEN_BUFFER_INFO csbi;
+        if (GetConsoleScreenBufferInfo(hOut, &csbi)) {
+            int height = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+            if (height > 10) {
+                return height;
+            }
+        }
+        return 30;
+    }
+
+    void AppendWrappedPaddedLine(std::vector<std::string>& lines,
+        const std::string& text,
+        int width,
+        const std::string& wrapIndent = "      ") {
+        if (text.empty()) {
+            lines.push_back(std::string(static_cast<std::size_t>(width), ' '));
+            return;
+        }
+
+        std::size_t pos = 0;
+        bool firstLine = true;
+        while (pos < text.size()) {
+            std::string prefix = firstLine ? "" : wrapIndent;
+            int avail = width - static_cast<int>(prefix.size());
+            if (avail <= 10) {
+                avail = width;
+                prefix.clear();
+            }
+
+            std::size_t take = std::min<std::size_t>(static_cast<std::size_t>(avail), text.size() - pos);
+            if (pos + take < text.size()) {
+                std::size_t lastSpace = text.rfind(' ', pos + take);
+                if (lastSpace != std::string::npos && lastSpace > pos) {
+                    take = lastSpace - pos;
+                }
+            }
+
+            std::string row = prefix + text.substr(pos, take);
+            if (static_cast<int>(row.size()) < width) {
+                row.append(static_cast<std::size_t>(width - static_cast<int>(row.size())), ' ');
+            }
+            lines.push_back(row);
+
+            pos += take;
+            while (pos < text.size() && text[pos] == ' ') {
+                ++pos;
+            }
+            firstLine = false;
+        }
     }
 
     void PauseForEnter(const std::string& prompt = "Press Enter to return...") {
@@ -187,18 +283,15 @@ namespace {
                 }
                 std::cout << "      " << catalog[i].summary << "\n\n";
             }
-
             if (sim.HasAnySector()) {
                 std::cout << "  [C] Continue to Step 2 (Awaken Sentient Race)\n";
             }
             std::cout << "  [S] Open Overseer Store\n";
             std::cout << "  [Q] Cancel & Return to Main Menu\n";
             std::cout << "-----------------------------------------------------------------\n";
-
             if (!statusMsg.empty()) {
                 std::cout << ">> " << statusMsg << "\n\n";
             }
-
             std::cout << "Select an option: ";
             std::string input;
             if (!std::getline(std::cin, input) || input == "q" || input == "Q") {
@@ -212,11 +305,10 @@ namespace {
             if ((input == "c" || input == "C") && sim.HasAnySector()) {
                 return true;
             }
-
             char* endPtr = nullptr;
             long choice = std::strtol(input.c_str(), &endPtr, 10);
             if (endPtr != input.c_str() && *endPtr == '\0' && choice >= 1 && choice <= static_cast<long>(catalog.size())) {
-                const BiomePreset& selected = catalog[choice - 1];
+                const BiomePreset& selected = catalog[static_cast<std::size_t>(choice - 1)];
                 if (!store.IsBiomeUnlocked(selected.type)) {
                     statusMsg = WorldCatalog::BiomeToString(selected.type) + " is locked! Press [S] to unlock it in the Store.";
                 }
@@ -236,22 +328,18 @@ namespace {
             }
         }
     }
-
     bool RunGenesisRaces(Sim& sim, Overseer& overseer, Store& store) {
-        std::vector<RacePreset> catalog = WorldCatalog::GetStarterRaces();
+        std::vector catalog = WorldCatalog::GetStarterRaces();
         std::string statusMsg;
-
         while (true) {
             ClearConsole();
             const std::vector<Sector>& sectors = sim.GetSectors();
-
             int openCount = 0;
             for (size_t i = 0; i < sectors.size(); ++i) {
                 if (sectors[i].ownerAgentId == -1) {
                     ++openCount;
                 }
             }
-
             std::cout << "=================================================================\n";
             std::cout << "  WORLD GENESIS - STEP 2 OF 2: AWAKEN A SENTIENT RACE\n";
             std::cout << "  Overseer Points: " << overseer.GetPoints() << " OP"
@@ -297,7 +385,7 @@ namespace {
             char* endPtr = nullptr;
             long choice = std::strtol(input.c_str(), &endPtr, 10);
             if (endPtr != input.c_str() && *endPtr == '\0' && choice >= 1 && choice <= static_cast<long>(catalog.size())) {
-                const RacePreset& selected = catalog[choice - 1];
+                const RacePreset& selected = catalog[static_cast<std::size_t>(choice - 1)];
                 if (!store.IsRaceUnlocked(selected)) {
                     statusMsg = selected.factionName + " is locked! Press [S] to unlock them in the Store.";
                     continue;
@@ -330,7 +418,7 @@ namespace {
                         selected.startingAggression,
                         selected.startingAdaptability,
                         &overseer);
-                    statusMsg = "Awakened " + selected.factionName + " in " + sectors[chosenSectorId].name + "!";
+                    statusMsg = "Awakened " + selected.factionName + " in " + sectors[static_cast<std::size_t>(chosenSectorId)].name + "!";
                 }
             }
             else {
@@ -380,12 +468,12 @@ namespace {
         char* endPtr = nullptr;
         long chosenId = std::strtol(idInput.c_str(), &endPtr, 10);
         if (endPtr == idInput.c_str() || *endPtr != '\0' ||
-            chosenId < 0 || chosenId >= static_cast<long>(agents.size()) ||
-            agents[chosenId].population <= 0) {
+            chosenId < 0 || chosenId >= static_cast<int>(agents.size()) ||
+            agents[static_cast<std::size_t>(chosenId)].population <= 0) {
             PauseForEnter("Invalid civilization ID. Press Enter to return...");
             return;
         }
-        std::cout << "\n  Choose a suggested goal for " << agents[chosenId].name << ":\n";
+        std::cout << "\n  Choose a suggested goal for " << agents[static_cast<std::size_t>(chosenId)].name << ":\n";
         std::cout << "    [1] Farm (Cultivate crops)\n";
         std::cout << "    [2] Forage (Gather wild food)\n";
         std::cout << "    [3] Expand (Claim open land)\n";
@@ -416,85 +504,130 @@ namespace {
         const GameSettings& settings,
         bool paused,
         int speedMultiplier) {
-        ClearConsole();
+        const int width = GetVisibleConsoleWidth();
+        const int maxRows = GetVisibleConsoleHeight() - 1;
         const AchievementTracker& ach = sim.GetAchievements();
-        std::cout << "=================================================================\n";
-        std::cout << "  WORLD OVERSEER - OBSERVER CONSOLE\n";
-        std::cout << "  Tick: " << sim.GetCurrentTick()
-            << "  |  Overseer Points: " << overseer.GetPoints() << " OP"
-            << "  |  Achievements: " << ach.GetUnlockedCount() << "/" << ach.GetTotalCount() << "\n";
-        std::cout << "=================================================================\n";
+        std::vector<std::string> lines;
+        lines.reserve(static_cast<std::size_t>(maxRows));
+        AppendWrappedPaddedLine(lines, "=================================================================", width);
+        AppendWrappedPaddedLine(lines, "  WORLD OVERSEER - OBSERVER CONSOLE", width);
+        AppendWrappedPaddedLine(lines,
+            "  Tick: " + std::to_string(sim.GetCurrentTick()) +
+            "  |  Overseer Points: " + std::to_string(overseer.GetPoints()) + " OP" +
+            "  |  Achievements: " + std::to_string(ach.GetUnlockedCount()) + "/" + std::to_string(ach.GetTotalCount()),
+            width);
+        AppendWrappedPaddedLine(lines, "=================================================================", width);
         const std::vector<WorldModifier>& mods = sim.GetActiveModifiers();
-        std::cout << "\n[ACTIVE WORLD LAWS & PHENOMENA]\n";
+        AppendWrappedPaddedLine(lines, "[ACTIVE WORLD LAWS & PHENOMENA]", width);
         if (mods.empty()) {
-            std::cout << "  None enacted yet.\n";
+            AppendWrappedPaddedLine(lines, "  None enacted yet.", width);
         }
         else {
             for (size_t i = 0; i < mods.size(); ++i) {
-                std::cout << "  - " << mods[i].name;
+                std::string modLine = "  - " + mods[i].name;
                 if (!mods[i].isPermanent) {
-                    std::cout << " (" << mods[i].remainingTicks << " ticks left)";
+                    modLine += " (" + std::to_string(mods[i].remainingTicks) + " ticks left)";
                 }
                 else {
-                    std::cout << " (Permanent Law)";
+                    modLine += " (Permanent Law)";
                 }
-                std::cout << "\n";
+                AppendWrappedPaddedLine(lines, modLine, width);
             }
         }
         const std::vector<Sector>& sectors = sim.GetSectors();
         const std::vector<Agent>& agents = sim.GetAgents();
-        std::cout << "\n[WORLD SECTORS]\n";
+        AppendWrappedPaddedLine(lines, "[WORLD SECTORS]", width);
         for (size_t i = 0; i < sectors.size(); ++i) {
             std::string ownerName = "Unclaimed";
             if (sectors[i].ownerAgentId >= 0 && sectors[i].ownerAgentId < static_cast<int>(agents.size())) {
-                ownerName = agents[sectors[i].ownerAgentId].name;
+                ownerName = agents[static_cast<std::size_t>(sectors[i].ownerAgentId)].name;
             }
-            std::cout << "  #" << sectors[i].id << " " << sectors[i].name
-                << " (" << WorldCatalog::BiomeToString(sectors[i].biome) << ")"
-                << " | Owner: " << ownerName
-                << " | Food: " << sectors[i].foodSupply
-                << " | Mat: " << sectors[i].materialSupply << "\n";
+            AppendWrappedPaddedLine(lines,
+                "  #" + std::to_string(sectors[i].id) + " " + sectors[i].name +
+                " (" + WorldCatalog::BiomeToString(sectors[i].biome) + ")" +
+                " | Owner: " + ownerName +
+                " | Food: " + std::to_string(sectors[i].foodSupply) +
+                " | Mat: " + std::to_string(sectors[i].materialSupply),
+                width);
         }
-        std::cout << "\n[CIVILIZATIONS]\n";
+        AppendWrappedPaddedLine(lines, "[CIVILIZATIONS]", width);
         for (size_t i = 0; i < agents.size(); ++i) {
             if (agents[i].population <= 0) {
-                std::cout << "  * " << agents[i].name << " (" << agents[i].species << ") - EXTINCT\n";
+                AppendWrappedPaddedLine(lines,
+                    "  * " + agents[i].name + " (" + agents[i].species + ") - EXTINCT",
+                    width);
                 continue;
             }
             std::string regionName = "Unknown";
             if (agents[i].homeSectorId >= 0 && agents[i].homeSectorId < static_cast<int>(sectors.size())) {
-                regionName = sectors[agents[i].homeSectorId].name;
+                regionName = sectors[static_cast<std::size_t>(agents[i].homeSectorId)].name;
             }
-            std::cout << "  * [" << agents[i].id << "] " << agents[i].name << " (" << agents[i].species << ")"
-                << " | Pop: " << agents[i].population
-                << " | Food: " << agents[i].food
-                << " | Mat: " << agents[i].materials
-                << " | Aggr: " << agents[i].aggression
-                << " | Region: " << regionName;
+            std::string civLine =
+                "  * [" + std::to_string(agents[i].id) + "] " + agents[i].name +
+                " (" + agents[i].species + ")" +
+                " | Pop: " + std::to_string(agents[i].population) +
+                " | Food: " + std::to_string(agents[i].food) +
+                " | Mat: " + std::to_string(agents[i].materials) +
+                " | Aggr: " + std::to_string(agents[i].aggression) +
+                " | Region: " + regionName;
             if (agents[i].hasGuidance) {
-                std::cout << " [Whisper: " << Sim::GoalToString(agents[i].suggestedGoal) << "]";
+                civLine += " [Whisper: " + Sim::GoalToString(agents[i].suggestedGoal) + "]";
             }
-            std::cout << "\n";
+            AppendWrappedPaddedLine(lines, civLine, width);
         }
-        std::cout << "\n[WORLD CHRONICLE - RECENT EVENTS]\n";
-        std::vector<SimEvent> recent = sim.GetRecentEvents(settings.defaultEventLogCount);
+        std::vector<std::string> footer;
+        AppendWrappedPaddedLine(footer, "-----------------------------------------------------------------", width);
+        AppendWrappedPaddedLine(footer,
+            std::string("  Simulation: ") + (paused ? "PAUSED" : "RUNNING") +
+            " | Speed: " + std::to_string(speedMultiplier) + "x" +
+            "  |  [P] Pause  [1/2/5] Speed  [Enter] +1  [F] +" + std::to_string(settings.fastForwardStep),
+            width);
+        AppendWrappedPaddedLine(footer,
+            "  [G] Guidance  |  [S] Store  |  [A] Achievements  |  [Q] Quit",
+            width);
+        AppendWrappedPaddedLine(footer, "-----------------------------------------------------------------", width);
+        AppendWrappedPaddedLine(lines, "[WORLD CHRONICLE - RECENT EVENTS]", width);
+        int chronicleBudget = maxRows - static_cast<int>(lines.size()) - static_cast<int>(footer.size());
+        if (chronicleBudget < 2) {
+            chronicleBudget = 2;
+        }
+        std::vector recent = sim.GetRecentEvents(settings.defaultEventLogCount);
+        std::vector<std::string> chronicleLines;
         if (recent.empty()) {
-            std::cout << "  The world awaits its first spark...\n";
+            AppendWrappedPaddedLine(chronicleLines, "  The world awaits its first spark...", width);
         }
         else {
             for (size_t i = 0; i < recent.size(); ++i) {
-                std::cout << "  [T" << recent[i].tick << "] "
-                    << Sim::CategoryTag(recent[i].category)
-                    << recent[i].message << "\n";
+                AppendWrappedPaddedLine(chronicleLines,
+                    "  [T" + std::to_string(recent[i].tick) + "] " +
+                    Sim::CategoryTag(recent[i].category) +
+                    recent[i].message,
+                    width);
             }
         }
-        std::cout << "\n-----------------------------------------------------------------\n";
-        std::cout << "  Simulation: " << (paused ? "PAUSED" : "RUNNING")
-            << " | Speed: " << speedMultiplier << "x\n";
-        std::cout << "  [P] Pause/Resume | [1] 1x | [2] 2x | [5] 5x\n";
-        std::cout << "  [Enter] +1 Tick | [F] +" << settings.fastForwardStep << " Ticks\n";
-        std::cout << "  [G] Guidance | [S] Store | [A] Achievements | [Q] Quit\n";
-        std::cout << "-----------------------------------------------------------------\n";
+        int startChronicle = 0;
+        if (static_cast<int>(chronicleLines.size()) > chronicleBudget) {
+            startChronicle = static_cast<int>(chronicleLines.size()) - chronicleBudget;
+        }
+        for (int i = startChronicle; i < static_cast<int>(chronicleLines.size()); ++i) {
+            lines.push_back(chronicleLines[static_cast<std::size_t>(i)]);
+        }
+        while (static_cast<int>(lines.size() + footer.size()) < maxRows) {
+            lines.push_back(std::string(static_cast<std::size_t>(width), ' '));
+        }
+        for (size_t i = 0; i < footer.size(); ++i) {
+            lines.push_back(footer[i]);
+        }
+        std::string frame;
+        frame.reserve(static_cast<std::size_t>(maxRows * (width + 1)));
+        for (int i = 0; i < maxRows && i < static_cast<int>(lines.size()); ++i) {
+            frame += lines[static_cast<std::size_t>(i)];
+            if (i + 1 < maxRows) {
+                frame += '\n';
+            }
+        }
+        MoveCursorWindowTop();
+        std::cout << frame;
         std::cout.flush();
     }
     void RunObserverSession(Sim& sim, Overseer& overseer, Store& store, const GameSettings& settings) {
@@ -502,12 +635,13 @@ namespace {
         sim.EvaluateMilestones(&overseer);
         bool running = true;
         bool paused = false;
+        bool needsRedraw = true;
         int speedMultiplier = 1;
         constexpr double secondsPerTick = 1.0;
         auto previousFrame = clock::now();
-        auto lastRender = clock::now();
         std::chrono::duration<double> accumulator(0.0);
-        RenderObserverHUD(sim, overseer, settings, paused, speedMultiplier);
+        ClearConsole();
+        SetCursorVisible(false);
         while (running) {
             auto now = clock::now();
             std::chrono::duration elapsed = now - previousFrame;
@@ -529,46 +663,64 @@ namespace {
                 case 'P':
                     paused = !paused;
                     accumulator = std::chrono::duration<double>(0.0);
+                    needsRedraw = true;
                     break;
                 case '1':
                     speedMultiplier = 1;
+                    needsRedraw = true;
                     break;
                 case '2':
                     speedMultiplier = 2;
+                    needsRedraw = true;
                     break;
                 case '5':
                     speedMultiplier = 5;
+                    needsRedraw = true;
                     break;
                 case 'f':
                 case 'F':
                     sim.AdvanceTicks(settings.fastForwardStep, &overseer);
                     accumulator = std::chrono::duration<double>(0.0);
+                    needsRedraw = true;
                     break;
                 case '\r':
                 case '\n':
                     sim.StepSingleTick(&overseer);
                     accumulator = std::chrono::duration<double>(0.0);
+                    needsRedraw = true;
                     break;
                 case 'g':
                 case 'G':
                     paused = true;
+                    SetCursorVisible(true);
                     HandleDivineGuidanceInput(sim);
+                    SetCursorVisible(false);
+                    ClearConsole();
                     accumulator = std::chrono::duration<double>(0.0);
                     previousFrame = clock::now();
+                    needsRedraw = true;
                     break;
                 case 's':
                 case 'S':
                     paused = true;
+                    SetCursorVisible(true);
                     HandleStoreMenu(store, overseer);
+                    SetCursorVisible(false);
+                    ClearConsole();
                     accumulator = std::chrono::duration<double>(0.0);
                     previousFrame = clock::now();
+                    needsRedraw = true;
                     break;
                 case 'a':
                 case 'A':
                     paused = true;
+                    SetCursorVisible(true);
                     RenderAchievementsScreen(sim, overseer);
+                    SetCursorVisible(false);
+                    ClearConsole();
                     accumulator = std::chrono::duration<double>(0.0);
                     previousFrame = clock::now();
+                    needsRedraw = true;
                     break;
                 }
             }
@@ -583,29 +735,28 @@ namespace {
                     sim.StepSingleTick(&overseer);
                     accumulator -= std::chrono::duration<double>(secondsPerTick);
                     ++ticksThisFrame;
+                    needsRedraw = true;
                 }
             }
-            if (now - lastRender >= std::chrono::milliseconds(250)) {
+            if (needsRedraw) {
                 RenderObserverHUD(sim, overseer, settings, paused, speedMultiplier);
-                lastRender = now;
+                needsRedraw = false;
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            std::this_thread::sleep_for(std::chrono::milliseconds(15));
         }
+        SetCursorVisible(true);
     }
     void HandleSingleplayerMenu(const GameSettings& settings) {
         while (true) {
             PrintBoxMenu("SINGLEPLAYER", "", MainMenu::GetSingleplayerOptions());
-
             std::string choice;
             if (!std::getline(std::cin, choice)) {
                 return;
             }
-
             if (choice == "1") {
                 Overseer overseer(1000);
                 Store store("store_unlocks.txt");
                 Sim sim;
-
                 if (RunGenesisBiomes(sim, overseer, store) && RunGenesisRaces(sim, overseer, store)) {
                     RunObserverSession(sim, overseer, store, settings);
                 }
@@ -623,7 +774,6 @@ namespace {
             }
         }
     }
-
     void HandleMultiplayerMenu() {
         while (true) {
             PrintBoxMenu("MULTIPLAYER", "", MainMenu::GetMultiplayerOptions());
@@ -665,18 +815,15 @@ namespace {
             }
         }
     }
-} 
+}
 int main() {
     GameSettings settings;
-
     while (true) {
         PrintBoxMenu(MainMenu::GetTitle(), MainMenu::GetSubtitle(), MainMenu::GetMainOptions());
-
         std::string choice;
         if (!std::getline(std::cin, choice)) {
             break;
         }
-
         if (choice == "1") {
             HandleSingleplayerMenu(settings);
         }
@@ -690,7 +837,6 @@ int main() {
             break;
         }
     }
-
     return 0;
 }
 
