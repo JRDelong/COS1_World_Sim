@@ -10,7 +10,7 @@ Store::Store() {
     }
 }
 
-bool Store::PurchaseRace(std::size_t index, Overseer& overseer, std::string& outStatus) {
+bool Store::PurchaseRace(std::size_t index, Overseer& overseer, Sim& sim, std::string& outStatus) {
     std::vector<RacePreset> races = WorldCatalog::GetStarterRaces();
     if (index >= races.size()) {
         outStatus = "Invalid race selection.";
@@ -18,8 +18,24 @@ bool Store::PurchaseRace(std::size_t index, Overseer& overseer, std::string& out
     }
 
     const RacePreset& selected = races[index];
-    if (IsRaceUnlocked(selected)) {
-        outStatus = selected.factionName + " is already unlocked!";
+    const std::vector<Sector>& sectors = sim.GetSectors();
+
+    // Find an unclaimed sector, preferring the race's preferred biome
+    int chosenSectorId = -1;
+    for (size_t i = 0; i < sectors.size(); ++i) {
+        if (sectors[i].ownerAgentId == -1) {
+            if (chosenSectorId == -1) {
+                chosenSectorId = sectors[i].id;
+            }
+            if (sectors[i].biome == selected.preferredBiome) {
+                chosenSectorId = sectors[i].id;
+                break;
+            }
+        }
+    }
+
+    if (chosenSectorId == -1) {
+        outStatus = "No unclaimed biomes available! Manifest a biome in the Store first.";
         return false;
     }
 
@@ -29,11 +45,27 @@ bool Store::PurchaseRace(std::size_t index, Overseer& overseer, std::string& out
     }
 
     unlockedRaces.insert(GetRaceID(selected));
-    outStatus = "Unlocked " + selected.factionName + " (" + selected.speciesName + ")!";
+    sim.AddAgent(
+        selected.factionName,
+        selected.speciesName,
+        selected.preferredBiome,
+        chosenSectorId,
+        selected.startingAggression,
+        selected.startingAdaptability,
+        selected.foodBonus,
+        selected.materialBonus,
+        selected.tradeBonus,
+        selected.combatBonus,
+        selected.bonusSummary,
+        &overseer
+    );
+
+    outStatus = "Awakened " + selected.factionName + " (" + selected.speciesName + ") in " +
+        sectors[static_cast<std::size_t>(chosenSectorId)].name + "!";
     return true;
 }
 
-bool Store::PurchaseBiome(std::size_t index, Overseer& overseer, std::string& outStatus) {
+bool Store::PurchaseBiome(std::size_t index, Overseer& overseer, Sim& sim, std::string& outStatus) {
     std::vector<BiomePreset> biomes = WorldCatalog::GetStarterBiomes();
     if (index >= biomes.size()) {
         outStatus = "Invalid biome selection.";
@@ -41,10 +73,6 @@ bool Store::PurchaseBiome(std::size_t index, Overseer& overseer, std::string& ou
     }
 
     const BiomePreset& selected = biomes[index];
-    if (IsBiomeUnlocked(selected.type)) {
-        outStatus = WorldCatalog::BiomeToString(selected.type) + " is already unlocked!";
-        return false;
-    }
 
     if (!overseer.SpendPoints(selected.costOP)) {
         outStatus = "Not enough Overseer Points! Need " + std::to_string(selected.costOP) + " OP.";
@@ -52,7 +80,10 @@ bool Store::PurchaseBiome(std::size_t index, Overseer& overseer, std::string& ou
     }
 
     unlockedBiomes.insert(GetBiomeID(selected.type));
-    outStatus = "Unlocked " + WorldCatalog::BiomeToString(selected.type) + " biomes!";
+    std::string sectorName = selected.name + " #" + std::to_string(sim.GetSectors().size() + 1);
+    sim.AddSector(sectorName, selected.type, selected.initialFood, selected.initialMaterials);
+
+    outStatus = "Manifested " + sectorName + " (" + WorldCatalog::BiomeToString(selected.type) + ") into the world!";
     return true;
 }
 
