@@ -644,7 +644,7 @@ namespace {
         SetCursorVisible(false);
         while (running) {
             auto now = clock::now();
-            std::chrono::duration elapsed = now - previousFrame;
+            std::chrono::duration<double> elapsed = now - previousFrame;
             previousFrame = now;
             const double elapsedSeconds = std::min<double>(elapsed.count(), 0.25);
             while (_kbhit()) {
@@ -746,6 +746,7 @@ namespace {
         }
         SetCursorVisible(true);
     }
+
     void HandleSingleplayerMenu(const GameSettings& settings) {
         while (true) {
             PrintBoxMenu("SINGLEPLAYER", "", MainMenu::GetSingleplayerOptions());
