@@ -1,10 +1,7 @@
 #pragma once
 
 #include "LifeEventSystem.h"
-#include "Achievement.h"
-#include "Biome.h"
-#include "MainMenu.h"
-#include "Player.h"
+#include "WorldData.h"
 #include <string>
 #include <vector>
 
@@ -49,6 +46,7 @@ struct Agent {
 
     AgentGoal currentGoal = AgentGoal::Forage;
     int targetSectorId = -1;
+
     bool hasGuidance = false;
     AgentGoal suggestedGoal = AgentGoal::Farm;
 };
@@ -77,10 +75,9 @@ class Sim {
 public:
     Sim();
 
-    void RunObserverSession(Player& overseer, const GameSettings& settings);
-
-    void AdvanceTicks(int tickCount, Player* overseer = nullptr);
-    void StepSingleTick(Player* overseer = nullptr);
+    void AdvanceTicks(int tickCount, Overseer* overseer = nullptr);
+    void StepSingleTick(Overseer* overseer = nullptr);
+    void EvaluateMilestones(Overseer* overseer);
 
     void AddSector(const std::string& name, BiomeType biome, int food, int materials);
     void AddAgent(const std::string& name,
@@ -89,11 +86,10 @@ public:
         int startSectorId,
         int startingAggression = 30,
         int startingAdaptability = 50,
-        Player* overseer = nullptr);
+        Overseer* overseer = nullptr);
 
     void ApplyWorldModifier(const WorldModifier& modifier);
     bool HasActiveModifier(const std::string& modifierId) const;
-
     bool SuggestAgentGoal(int agentId, AgentGoal goal);
 
     bool HasAnySector() const;
@@ -102,12 +98,14 @@ public:
     const std::vector<Sector>& GetSectors() const;
     const std::vector<Agent>& GetAgents() const;
     const std::vector<WorldModifier>& GetActiveModifiers() const;
-    const Achievement& GetAchievement() const;
+    const AchievementTracker& GetAchievements() const;
     std::vector<SimEvent> GetRecentEvents(int maxCount) const;
+
+    static std::string GoalToString(AgentGoal goal);
+    static std::string CategoryTag(EventCategory cat);
 
 private:
     int currentTick = 0;
-
     int totalExpansions = 0;
     int totalTrades = 0;
     int totalRaids = 0;
@@ -117,7 +115,7 @@ private:
     std::vector<Agent> agents;
     std::vector<WorldModifier> activeModifiers;
     std::vector<SimEvent> eventLog;
-    Achievement achievement;
+    AchievementTracker achievements;
     LifeEventSystem lifeEventSystem;
 
     void UpdateModifiers();
@@ -125,29 +123,21 @@ private:
     void EvaluateAgentNeeds(Agent& agent);
     void ExecuteAgentAction(Agent& agent);
     void UpdatePopulationAndTraits(Agent& agent);
-    void ProcessAchievements(Player* overseer);
+    void ProcessAchievements(Overseer* overseer);
 
+    bool TryApplyGuidance(Agent& agent);
+    int ComputeDeterministicRoll(int salt) const;
     int GetTotalFoodRegenMod() const;
     int GetTotalMaterialRegenMod() const;
     int GetTotalAggressionDriftMod() const;
     int GetTotalTradeBonusMod() const;
     int GetTotalHarmonyMod() const;
-
-    void RenderGuidanceMenu();
-    bool TryApplyGuidance(Agent& agent);
-    int ComputeDeterministicRoll(int salt) const;
-
-    void RenderHUD(const Player& overseer, const GameSettings& settings) const;
-    void RenderAchievementsScreen(const Player& overseer) const;
-    std::string GoalToString(AgentGoal goal) const;
-    std::string CategoryTag(EventCategory cat) const;
-    void ClearConsole() const;
-    void PauseForEnter(const std::string& prompt = "Press Enter to return...") const;
-
     int CalculateBiomeHarmony(const Agent& agent, const Sector& sector) const;
     void LogEvent(EventCategory category, const std::string& text);
     int ClampValue(int value, int minVal, int maxVal) const;
 };
+
+
 
 
 

@@ -144,7 +144,7 @@ bool Sim::TryApplyGuidance(Agent& agent) {
         for (size_t i = 0; i < sectors.size(); ++i) {
             if (sectors[i].ownerAgentId == agent.id) {
                 int regen =
-                    Biome::GetBaseFoodRegen(sectors[i].biome);
+                    WorldCatalog::GetBaseFoodRegen(sectors[i].biome);
 
                 if (regen > bestRegen) {
                     bestRegen = regen;
@@ -348,7 +348,7 @@ void Sim::RenderGuidanceMenu() {
 }
 
 void Sim::RunObserverSession(
-    Player& overseer,
+    Overseer& overseer,
     const GameSettings& settings
 ) {
     using clock = std::chrono::steady_clock;
@@ -378,7 +378,6 @@ void Sim::RunObserverSession(
         const double elapsedSeconds =
             std::min(elapsed.count(), 0.25);
 
-        // INPUT
         while (_kbhit()) {
             int key = _getch();
 
@@ -479,7 +478,6 @@ void Sim::RunObserverSession(
             }
         }
 
-        // DISPLAY
         auto renderElapsed = now - lastRender;
 
         if (renderElapsed >= std::chrono::milliseconds(250)) {
@@ -512,7 +510,7 @@ void Sim::RunObserverSession(
     }
 }
 
-void Sim::AdvanceTicks(int tickCount, Player* overseer) {
+void Sim::AdvanceTicks(int tickCount, Overseer* overseer) {
     if (tickCount <= 0) {
         return;
     }
@@ -527,7 +525,7 @@ void Sim::AdvanceTicks(int tickCount, Player* overseer) {
 // - Life events are generated separately.
 // - Life events can have small consequences.
 // - Routine economic actions are not Chronicle entries.
-void Sim::StepSingleTick(Player* overseer) {
+void Sim::StepSingleTick(Overseer* overseer) {
     ++currentTick;
 
     UpdateModifiers();
@@ -571,7 +569,7 @@ void Sim::StepSingleTick(Player* overseer) {
                 agent.name,
                 agent.species,
                 home.name,
-                Biome::ToString(home.biome),
+                WorldCatalog::ToString(home.biome),
                 agent.population,
                 agent.food,
                 agent.materials,
@@ -650,7 +648,7 @@ void Sim::AddAgent(
     int startSectorId,
     int startingAggression,
     int startingAdaptability,
-    Player* overseer
+    Overseer* overseer
 ) {
     if (startSectorId < 0 ||
         startSectorId >= static_cast<int>(sectors.size())) {
@@ -759,7 +757,7 @@ const std::vector<WorldModifier>& Sim::GetActiveModifiers() const {
     return activeModifiers;
 }
 
-const Achievement& Sim::GetAchievement() const {
+const Achievement& Sim::GetAchievements() const {
     return achievement;
 }
 
@@ -812,10 +810,10 @@ void Sim::UpdateResources() {
 
     for (size_t i = 0; i < sectors.size(); ++i) {
         int foodRegen =
-            Biome::GetBaseFoodRegen(sectors[i].biome);
+            WorldCatalog::GetBaseFoodRegen(sectors[i].biome);
 
         int matRegen =
-            Biome::GetBaseMaterialRegen(sectors[i].biome);
+            WorldCatalog::GetBaseMaterialRegen(sectors[i].biome);
 
         int finalFoodRegen =
             std::max(0, foodRegen + globalFoodMod);
@@ -876,7 +874,7 @@ void Sim::EvaluateAgentNeeds(Agent& agent) {
         for (size_t i = 0; i < sectors.size(); ++i) {
             if (sectors[i].ownerAgentId == agent.id) {
                 int regen =
-                    Biome::GetBaseFoodRegen(sectors[i].biome);
+                    WorldCatalog::GetBaseFoodRegen(sectors[i].biome);
 
                 if (regen > bestRegen) {
                     bestRegen = regen;
@@ -978,8 +976,6 @@ void Sim::ExecuteAgentAction(Agent& agent) {
         target.foodSupply -= gathered;
         agent.food += gathered;
 
-        // Resource gathering remains active but is not reported
-        // as a lived experience in the World Chronicle.
         break;
     }
 
@@ -987,7 +983,7 @@ void Sim::ExecuteAgentAction(Agent& agent) {
         int consumption = std::max(1, agent.population / 3);
 
         int biomeFertility =
-            Biome::GetBaseFoodRegen(target.biome) * 2;
+            WorldCatalog::GetBaseFoodRegen(target.biome) * 2;
 
         int harvestedCrops =
             consumption + 6 + (biomeFertility / 2) +
@@ -999,7 +995,6 @@ void Sim::ExecuteAgentAction(Agent& agent) {
 
         agent.food += harvestedCrops;
 
-        // Routine farming remains part of the simulation.
         break;
     }
 
@@ -1232,7 +1227,7 @@ void Sim::UpdatePopulationAndTraits(Agent& agent) {
     }
 }
 
-void Sim::ProcessAchievements(Player* overseer) {
+void Sim::ProcessAchievements(Overseer* overseer) {
     WorldMilestoneStats stats;
 
     stats.totalSectors = static_cast<int>(sectors.size());
@@ -1323,7 +1318,7 @@ int Sim::GetTotalHarmonyMod() const {
 }
 
 void Sim::RenderHUD(
-    const Player& overseer,
+    const Overseer& overseer,
     const GameSettings& settings
 ) const {
     ClearConsole();
@@ -1376,7 +1371,7 @@ void Sim::RenderHUD(
 
         std::cout << "  #" << sectors[i].id
             << " " << sectors[i].name
-            << " (" << Biome::ToString(sectors[i].biome) << ")"
+            << " (" << WorldCatalog::ToString(sectors[i].biome) << ")"
             << " | Owner: " << ownerName
             << " | Food: " << sectors[i].foodSupply
             << " | Mat: " << sectors[i].materialSupply
@@ -1449,7 +1444,7 @@ void Sim::RenderHUD(
 }
 
 void Sim::RenderAchievementsScreen(
-    const Player& overseer
+    const Overseer& overseer
 ) const {
     ClearConsole();
 
