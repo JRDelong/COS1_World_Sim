@@ -4,7 +4,7 @@ Update this document where indicated [look for the brackets!]. Replace text insi
 
 <br>
 
-## [ COS1]
+## [ COS119-0 02]
 
 - **[ Jacob DeLong ]**
 - **[ Nov 30th 2026 ]**
@@ -129,4 +129,4 @@ Replace the example references below with your own links and recommended resourc
 [Site Address](https://www.google.com)
 
 **Using .gitignore and Why it's Important**  
-[Site Address](https://google.com)
+[Site Address](https://google.com/search)

@@ -1,0 +1,4 @@
+BIOME 0
+BIOME 1
+RACE Sylvan Kin_Elves
+RACE Plainswalkers_Humans

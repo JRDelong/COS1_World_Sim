@@ -77,6 +77,7 @@
       <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalIncludeDirectories>$(ProjectDir)Headers;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -95,6 +96,7 @@
       <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalIncludeDirectories>$(ProjectDir)Headers;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -111,6 +113,7 @@
       <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalIncludeDirectories>$(ProjectDir)Headers;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -129,6 +132,7 @@
       <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalIncludeDirectories>$(ProjectDir)Headers;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
@@ -139,25 +143,19 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="Achievement.cpp" />
-    <ClCompile Include="Biome.cpp" />
-    <ClCompile Include="DeLong_Jacob_Cos1_World_Sim.cpp" />
-    <ClCompile Include="Player.cpp" />
-    <ClCompile Include="Race.cpp" />
-    <ClCompile Include="Sim.cpp" />
-    <ClCompile Include="Store.cpp" />
-    <ClCompile Include="Sys_creation.cpp" />
-    <ClCompile Include="World_Creation.cpp" />
+    <ClInclude Include="Headers\LifeEventSystem.h" />
+    <ClInclude Include="Headers\MainMenu.h" />
+    <ClInclude Include="Headers\Sim.h" />
+    <ClInclude Include="Headers\Store.h" />
+    <ClInclude Include="Headers\WorldData.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="Achievement.h" />
-    <ClInclude Include="Biome.h" />
-    <ClInclude Include="Player.h" />
-    <ClInclude Include="Race.h" />
-    <ClInclude Include="Sim.h" />
-    <ClInclude Include="Store.h" />
-    <ClInclude Include="Sys_creation.h" />
-    <ClInclude Include="World_Creation.h" />
+    <ClCompile Include="Source\LifeEventSystem.cpp" />
+    <ClCompile Include="Source\main.cpp" />
+    <ClCompile Include="Source\MainMenu.cpp" />
+    <ClCompile Include="Source\Sim.cpp" />
+    <ClCompile Include="Source\Store.cpp" />
+    <ClCompile Include="Source\WorldData.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
