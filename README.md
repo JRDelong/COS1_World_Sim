@@ -28,7 +28,9 @@ Over the passed week I worked on building up the classes used for the program I 
 
 ### Week 2
 
-My next stand up will go here...
+I am currently fine-tuning file architecture, organization, proper pacing for the game since it is running on a tick clock and implementation of some minor features that give a better grasp than just sitting at a screen. Current Challenges are finding a fine line between a feature and a problem. SO far it is being managed but it is close. Had to rework all files and consolidate it down into four key files in .h and .cpp.
+This might be dumb but I learned a quicker way to add forgotten markers like "" or <> that does not require erasing or adding one by one. If you highlight the area and push the open end of the marker, the closed end automatically follows in the correct place.
+Next step is a Profile or Save/Load system to continue playing the game and not starting over.
 
 ### Week 3
 
