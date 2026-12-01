@@ -1,5 +1,6 @@
 #include "MainMenu.h"
 #include "Sim.h"
+#include "Store.h"
 #include "WorldData.h"
 #include <algorithm>
 #include <chrono>
@@ -37,7 +38,131 @@ namespace {
         std::cout << "Select an option: ";
     }
 
-    bool RunGenesisBiomes(Sim& sim, Overseer& overseer) {
+    void HandleBiomeStore(Store& store, Overseer& overseer) {
+        std::string statusMsg;
+
+        while (true) {
+            ClearConsole();
+            std::vector<BiomePreset> biomes = WorldCatalog::GetStarterBiomes();
+
+            std::cout << "=================================================================\n";
+            std::cout << "  OVERSEER STORE - UNLOCK BIOMES\n";
+            std::cout << "  Overseer Points Available: " << overseer.GetPoints() << " OP\n";
+            std::cout << "=================================================================\n\n";
+
+            for (size_t i = 0; i < biomes.size(); ++i) {
+                bool unlocked = store.IsBiomeUnlocked(biomes[i].type);
+                std::cout << "  [" << (i + 1) << "] " << biomes[i].name
+                    << " (" << WorldCatalog::BiomeToString(biomes[i].type) << ") - ";
+                if (unlocked) {
+                    std::cout << "[UNLOCKED]\n";
+                }
+                else {
+                    std::cout << biomes[i].costOP << " OP\n";
+                }
+                std::cout << "      " << biomes[i].summary << "\n\n";
+            }
+
+            std::cout << "  [Q] Back to Store Menu\n";
+            std::cout << "-----------------------------------------------------------------\n";
+            if (!statusMsg.empty()) {
+                std::cout << ">> " << statusMsg << "\n\n";
+            }
+
+            std::cout << "Enter biome number to unlock: ";
+            std::string input;
+            if (!std::getline(std::cin, input) || input == "q" || input == "Q" || input.empty()) {
+                return;
+            }
+
+            char* endPtr = nullptr;
+            long choice = std::strtol(input.c_str(), &endPtr, 10);
+            if (endPtr != input.c_str() && *endPtr == '\0' && choice >= 1 && choice <= static_cast<long>(biomes.size())) {
+                store.PurchaseBiome(static_cast<std::size_t>(choice - 1), overseer, statusMsg);
+            }
+            else {
+                statusMsg = "Invalid selection.";
+            }
+        }
+    }
+
+    void HandleRaceStore(Store& store, Overseer& overseer) {
+        std::string statusMsg;
+
+        while (true) {
+            ClearConsole();
+            std::vector<RacePreset> races = WorldCatalog::GetStarterRaces();
+
+            std::cout << "=================================================================\n";
+            std::cout << "  OVERSEER STORE - UNLOCK SENTIENT RACES\n";
+            std::cout << "  Overseer Points Available: " << overseer.GetPoints() << " OP\n";
+            std::cout << "=================================================================\n\n";
+
+            for (size_t i = 0; i < races.size(); ++i) {
+                bool unlocked = store.IsRaceUnlocked(races[i]);
+                std::cout << "  [" << (i + 1) << "] " << races[i].factionName
+                    << " (" << races[i].speciesName << " | Prefers: "
+                    << WorldCatalog::BiomeToString(races[i].preferredBiome) << ") - ";
+                if (unlocked) {
+                    std::cout << "[UNLOCKED]\n";
+                }
+                else {
+                    std::cout << races[i].costOP << " OP\n";
+                }
+                std::cout << "      " << races[i].summary << "\n\n";
+            }
+
+            std::cout << "  [Q] Back to Store Menu\n";
+            std::cout << "-----------------------------------------------------------------\n";
+            if (!statusMsg.empty()) {
+                std::cout << ">> " << statusMsg << "\n\n";
+            }
+
+            std::cout << "Enter race number to unlock: ";
+            std::string input;
+            if (!std::getline(std::cin, input) || input == "q" || input == "Q" || input.empty()) {
+                return;
+            }
+
+            char* endPtr = nullptr;
+            long choice = std::strtol(input.c_str(), &endPtr, 10);
+            if (endPtr != input.c_str() && *endPtr == '\0' && choice >= 1 && choice <= static_cast<long>(races.size())) {
+                store.PurchaseRace(static_cast<std::size_t>(choice - 1), overseer, statusMsg);
+            }
+            else {
+                statusMsg = "Invalid selection.";
+            }
+        }
+    }
+
+    void HandleStoreMenu(Store& store, Overseer& overseer) {
+        while (true) {
+            ClearConsole();
+            std::cout << "===============================================\n";
+            std::cout << "  OVERSEER STORE\n";
+            std::cout << "  Overseer Points Available: " << overseer.GetPoints() << " OP\n";
+            std::cout << "===============================================\n";
+            std::cout << "  [1] Unlock Biomes\n";
+            std::cout << "  [2] Unlock Sentient Races\n";
+            std::cout << "  [3] Return\n";
+            std::cout << "-----------------------------------------------\n";
+            std::cout << "Select an option: ";
+
+            std::string choice;
+            if (!std::getline(std::cin, choice) || choice == "3" || choice == "q" || choice == "Q") {
+                return;
+            }
+
+            if (choice == "1") {
+                HandleBiomeStore(store, overseer);
+            }
+            else if (choice == "2") {
+                HandleRaceStore(store, overseer);
+            }
+        }
+    }
+
+    bool RunGenesisBiomes(Sim& sim, Overseer& overseer, Store& store) {
         std::vector<BiomePreset> catalog = WorldCatalog::GetStarterBiomes();
         std::string statusMsg;
 
@@ -48,18 +173,25 @@ namespace {
             std::cout << "  Overseer Points: " << overseer.GetPoints() << " OP"
                 << "  |  Biomes Created: " << sim.GetSectors().size() << "\n";
             std::cout << "=================================================================\n\n";
-            std::cout << "  The world begins empty. Manifest at least one biome first.\n\n";
+            std::cout << "  Manifest at least one unlocked biome before awakening life.\n\n";
 
             for (size_t i = 0; i < catalog.size(); ++i) {
+                bool unlocked = store.IsBiomeUnlocked(catalog[i].type);
                 std::cout << "  [" << (i + 1) << "] " << catalog[i].name
-                    << " (" << WorldCatalog::BiomeToString(catalog[i].type) << ") - "
-                    << catalog[i].costOP << " OP\n"
-                    << "      " << catalog[i].summary << "\n\n";
+                    << " (" << WorldCatalog::BiomeToString(catalog[i].type) << ") - ";
+                if (unlocked) {
+                    std::cout << catalog[i].costOP << " OP\n";
+                }
+                else {
+                    std::cout << "[LOCKED - Unlock in Store]\n";
+                }
+                std::cout << "      " << catalog[i].summary << "\n\n";
             }
 
             if (sim.HasAnySector()) {
                 std::cout << "  [C] Continue to Step 2 (Awaken Sentient Race)\n";
             }
+            std::cout << "  [S] Open Overseer Store\n";
             std::cout << "  [Q] Cancel & Return to Main Menu\n";
             std::cout << "-----------------------------------------------------------------\n";
 
@@ -72,6 +204,11 @@ namespace {
             if (!std::getline(std::cin, input) || input == "q" || input == "Q") {
                 return false;
             }
+            if (input == "s" || input == "S") {
+                HandleStoreMenu(store, overseer);
+                statusMsg.clear();
+                continue;
+            }
             if ((input == "c" || input == "C") && sim.HasAnySector()) {
                 return true;
             }
@@ -80,7 +217,10 @@ namespace {
             long choice = std::strtol(input.c_str(), &endPtr, 10);
             if (endPtr != input.c_str() && *endPtr == '\0' && choice >= 1 && choice <= static_cast<long>(catalog.size())) {
                 const BiomePreset& selected = catalog[choice - 1];
-                if (!overseer.SpendPoints(selected.costOP)) {
+                if (!store.IsBiomeUnlocked(selected.type)) {
+                    statusMsg = WorldCatalog::BiomeToString(selected.type) + " is locked! Press [S] to unlock it in the Store.";
+                }
+                else if (!overseer.SpendPoints(selected.costOP)) {
                     statusMsg = "Insufficient Overseer Points! Need " + std::to_string(selected.costOP) + " OP.";
                 }
                 else {
@@ -91,13 +231,13 @@ namespace {
             }
             else {
                 statusMsg = sim.HasAnySector()
-                    ? "Enter a biome number, [C] to continue, or [Q] to cancel."
-                    : "You must buy at least one biome first!";
+                    ? "Enter a biome number, [C] to continue, [S] for Store, or [Q] to cancel."
+                    : "You must manifest at least one unlocked biome first!";
             }
         }
     }
 
-    bool RunGenesisRaces(Sim& sim, Overseer& overseer) {
+    bool RunGenesisRaces(Sim& sim, Overseer& overseer, Store& store) {
         std::vector<RacePreset> catalog = WorldCatalog::GetStarterRaces();
         std::string statusMsg;
 
@@ -118,49 +258,58 @@ namespace {
                 << "  |  Races: " << sim.GetAgents().size()
                 << "  |  Open Biomes: " << openCount << "\n";
             std::cout << "=================================================================\n\n";
-            std::cout << "  Awaken at least one sentient race to begin watching the world.\n\n";
-
+            std::cout << "  Awaken at least one unlocked sentient race to begin watching.\n\n";
             for (size_t i = 0; i < catalog.size(); ++i) {
+                bool unlocked = store.IsRaceUnlocked(catalog[i]);
                 std::cout << "  [" << (i + 1) << "] " << catalog[i].factionName
                     << " (" << catalog[i].speciesName << " | Prefers: "
-                    << WorldCatalog::BiomeToString(catalog[i].preferredBiome) << ") - "
-                    << catalog[i].costOP << " OP\n"
-                    << "      " << catalog[i].summary << "\n\n";
+                    << WorldCatalog::BiomeToString(catalog[i].preferredBiome) << ") - ";
+                if (unlocked) {
+                    std::cout << catalog[i].costOP << " OP\n";
+                }
+                else {
+                    std::cout << "[LOCKED - Unlock in Store]\n";
+                }
+                std::cout << "      " << catalog[i].summary << "\n\n";
             }
-
             if (sim.HasAnyAgent()) {
-                std::cout << "  [S] Start World Observation\n";
+                std::cout << "  [B] Begin World Observation\n";
             }
+            std::cout << "  [S] Open Overseer Store\n";
             std::cout << "  [Q] Cancel & Return to Main Menu\n";
             std::cout << "-----------------------------------------------------------------\n";
-
             if (!statusMsg.empty()) {
                 std::cout << ">> " << statusMsg << "\n\n";
             }
-
             std::cout << "Select an option: ";
             std::string input;
             if (!std::getline(std::cin, input) || input == "q" || input == "Q") {
                 return false;
             }
-            if ((input == "s" || input == "S") && sim.HasAnyAgent()) {
+            if (input == "s" || input == "S") {
+                HandleStoreMenu(store, overseer);
+                statusMsg.clear();
+                continue;
+            }
+            if ((input == "b" || input == "B") && sim.HasAnyAgent()) {
                 return true;
             }
-
             char* endPtr = nullptr;
             long choice = std::strtol(input.c_str(), &endPtr, 10);
             if (endPtr != input.c_str() && *endPtr == '\0' && choice >= 1 && choice <= static_cast<long>(catalog.size())) {
-                if (openCount == 0) {
-                    statusMsg = "No unclaimed biomes left! Press [S] to begin observation.";
+                const RacePreset& selected = catalog[choice - 1];
+                if (!store.IsRaceUnlocked(selected)) {
+                    statusMsg = selected.factionName + " is locked! Press [S] to unlock them in the Store.";
                     continue;
                 }
-
-                const RacePreset& selected = catalog[choice - 1];
+                if (openCount == 0) {
+                    statusMsg = "No unclaimed biomes left! Press [B] to begin observation.";
+                    continue;
+                }
                 if (overseer.GetPoints() < selected.costOP) {
                     statusMsg = "Insufficient Overseer Points! Need " + std::to_string(selected.costOP) + " OP.";
                     continue;
                 }
-
                 int chosenSectorId = -1;
                 for (size_t i = 0; i < sectors.size(); ++i) {
                     if (sectors[i].ownerAgentId == -1) {
@@ -173,7 +322,6 @@ namespace {
                         }
                     }
                 }
-
                 if (chosenSectorId != -1 && overseer.SpendPoints(selected.costOP)) {
                     sim.AddAgent(selected.factionName,
                         selected.speciesName,
@@ -187,42 +335,35 @@ namespace {
             }
             else {
                 statusMsg = sim.HasAnyAgent()
-                    ? "Enter a race number, [S] to start observation, or [Q] to cancel."
-                    : "You must awaken at least one race before starting!";
+                    ? "Enter a race number, [B] to begin, [S] for Store, or [Q] to cancel."
+                    : "You must awaken at least one unlocked race before starting!";
             }
         }
     }
-
     void RenderAchievementsScreen(const Sim& sim, const Overseer& overseer) {
         ClearConsole();
         const AchievementTracker& ach = sim.GetAchievements();
-
         std::cout << "=================================================================\n";
         std::cout << "  WORLD OVERSEER - ACHIEVEMENTS ("
             << ach.GetUnlockedCount() << " / " << ach.GetTotalCount() << ")\n";
         std::cout << "  Overseer Points Available: " << overseer.GetPoints() << " OP\n";
         std::cout << "=================================================================\n\n";
-
         const std::vector<AchievementItem>& items = ach.GetAll();
         for (size_t i = 0; i < items.size(); ++i) {
             std::cout << (items[i].unlocked ? "[UNLOCKED] " : "[LOCKED]   ")
                 << items[i].title << " (+" << items[i].rewardPoints << " OP)\n"
                 << "           " << items[i].description << "\n\n";
         }
-
         PauseForEnter("Press Enter to return to the Observer View...");
     }
-
     void HandleDivineGuidanceInput(Sim& sim) {
         ClearConsole();
         const std::vector<Agent>& agents = sim.GetAgents();
-
         std::cout << "=================================================================\n";
         std::cout << "  WORLD OVERSEER - DIVINE GUIDANCE (Indirect Whisper)\n";
         std::cout << "=================================================================\n";
         std::cout << "  Whisper a suggested action to a civilization. They may heed\n";
         std::cout << "  your guidance or ignore it based on hunger, pride, and nature.\n\n";
-
         std::cout << "  [ACTIVE CIVILIZATIONS]\n";
         for (size_t i = 0; i < agents.size(); ++i) {
             if (agents[i].population > 0) {
@@ -231,7 +372,6 @@ namespace {
                     << " | Pop: " << agents[i].population << ")\n";
             }
         }
-
         std::cout << "\n  Enter Civilization ID (or [Q] to cancel): ";
         std::string idInput;
         if (!std::getline(std::cin, idInput) || idInput == "q" || idInput == "Q" || idInput.empty()) {
@@ -353,12 +493,11 @@ namespace {
             << " | Speed: " << speedMultiplier << "x\n";
         std::cout << "  [P] Pause/Resume | [1] 1x | [2] 2x | [5] 5x\n";
         std::cout << "  [Enter] +1 Tick | [F] +" << settings.fastForwardStep << " Ticks\n";
-        std::cout << "  [G] Guidance | [A] Achievements | [Q] Quit\n";
+        std::cout << "  [G] Guidance | [S] Store | [A] Achievements | [Q] Quit\n";
         std::cout << "-----------------------------------------------------------------\n";
         std::cout.flush();
     }
-
-    void RunObserverSession(Sim& sim, Overseer& overseer, const GameSettings& settings) {
+    void RunObserverSession(Sim& sim, Overseer& overseer, Store& store, const GameSettings& settings) {
         using clock = std::chrono::steady_clock;
         sim.EvaluateMilestones(&overseer);
         bool running = true;
@@ -371,9 +510,9 @@ namespace {
         RenderObserverHUD(sim, overseer, settings, paused, speedMultiplier);
         while (running) {
             auto now = clock::now();
-            std::chrono::duration<double> elapsed = now - previousFrame;
+            std::chrono::duration elapsed = now - previousFrame;
             previousFrame = now;
-            const double elapsedSeconds = std::min(elapsed.count(), 0.25);
+            const double elapsedSeconds = std::min<double>(elapsed.count(), 0.25);
             while (_kbhit()) {
                 int key = _getch();
                 if (key == 0 || key == 224) {
@@ -417,6 +556,13 @@ namespace {
                     accumulator = std::chrono::duration<double>(0.0);
                     previousFrame = clock::now();
                     break;
+                case 's':
+                case 'S':
+                    paused = true;
+                    HandleStoreMenu(store, overseer);
+                    accumulator = std::chrono::duration<double>(0.0);
+                    previousFrame = clock::now();
+                    break;
                 case 'a':
                 case 'A':
                     paused = true;
@@ -446,8 +592,7 @@ namespace {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
     }
-
-    void HandleSingleplayerMenu(const GameSettings& settings) {
+    void HandleSingleplayerMenu(Overseer& overseer, Store& store, const GameSettings& settings) {
         while (true) {
             PrintBoxMenu("SINGLEPLAYER", "", MainMenu::GetSingleplayerOptions());
             std::string choice;
@@ -455,11 +600,9 @@ namespace {
                 return;
             }
             if (choice == "1") {
-                Overseer overseer(1000);
                 Sim sim;
-
-                if (RunGenesisBiomes(sim, overseer) && RunGenesisRaces(sim, overseer)) {
-                    RunObserverSession(sim, overseer, settings);
+                if (RunGenesisBiomes(sim, overseer, store) && RunGenesisRaces(sim, overseer, store)) {
+                    RunObserverSession(sim, overseer, store, settings);
                 }
             }
             else if (choice == "2") {
@@ -519,22 +662,33 @@ namespace {
 } 
 int main() {
     GameSettings settings;
+    Overseer overseer(1000);
+    Store store("store_unlocks.txt");
     while (true) {
-        PrintBoxMenu(MainMenu::GetTitle(), MainMenu::GetSubtitle(), MainMenu::GetMainOptions());
+        std::vector<std::string> mainOptions;
+        mainOptions.push_back("Singleplayer");
+        mainOptions.push_back("Multiplayer");
+        mainOptions.push_back("Overseer Store (" + std::to_string(overseer.GetPoints()) + " OP)");
+        mainOptions.push_back("Options");
+        mainOptions.push_back("Exit");
+        PrintBoxMenu(MainMenu::GetTitle(), MainMenu::GetSubtitle(), mainOptions);
         std::string choice;
         if (!std::getline(std::cin, choice)) {
             break;
         }
         if (choice == "1") {
-            HandleSingleplayerMenu(settings);
+            HandleSingleplayerMenu(overseer, store, settings);
         }
         else if (choice == "2") {
             HandleMultiplayerMenu();
         }
         else if (choice == "3") {
+            HandleStoreMenu(store, overseer);
+        }
+        else if (choice == "4") {
             HandleOptionsMenu(settings);
         }
-        else if (choice == "4" || choice == "q" || choice == "Q") {
+        else if (choice == "5" || choice == "q" || choice == "Q") {
             break;
         }
     }
