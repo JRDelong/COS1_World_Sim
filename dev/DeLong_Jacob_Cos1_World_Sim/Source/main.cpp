@@ -197,15 +197,16 @@ namespace {
             for (size_t i = 0; i < races.size(); ++i) {
                 bool unlocked = store.IsRaceUnlocked(races[i]);
                 std::cout << "  [" << (i + 1) << "] " << races[i].factionName
-                    << " (" << races[i].speciesName << " | Prefers: "
-                    << WorldCatalog::BiomeToString(races[i].preferredBiome) << ") - ";
+                    << " (" << races[i].speciesName << ") - ";
                 if (unlocked) {
                     std::cout << "[UNLOCKED]\n";
                 }
                 else {
                     std::cout << races[i].costOP << " OP\n";
                 }
-                std::cout << "      " << races[i].summary << "\n\n";
+                std::cout << "      Preferred Biome: " << WorldCatalog::BiomeToString(races[i].preferredBiome)
+                    << " | Bonus: " << races[i].bonusSummary << "\n"
+                    << "      " << races[i].summary << "\n\n";
             }
 
             std::cout << "  [Q] Back to Store Menu\n";
@@ -230,6 +231,7 @@ namespace {
             }
         }
     }
+
 
     void HandleStoreMenu(Store& store, Overseer& overseer) {
         while (true) {
@@ -329,17 +331,20 @@ namespace {
         }
     }
     bool RunGenesisRaces(Sim& sim, Overseer& overseer, Store& store) {
-        std::vector catalog = WorldCatalog::GetStarterRaces();
+        std::vector<RacePreset> catalog = WorldCatalog::GetStarterRaces();
         std::string statusMsg;
+
         while (true) {
             ClearConsole();
             const std::vector<Sector>& sectors = sim.GetSectors();
+
             int openCount = 0;
             for (size_t i = 0; i < sectors.size(); ++i) {
                 if (sectors[i].ownerAgentId == -1) {
                     ++openCount;
                 }
             }
+
             std::cout << "=================================================================\n";
             std::cout << "  WORLD GENESIS - STEP 2 OF 2: AWAKEN A SENTIENT RACE\n";
             std::cout << "  Overseer Points: " << overseer.GetPoints() << " OP"
@@ -347,28 +352,33 @@ namespace {
                 << "  |  Open Biomes: " << openCount << "\n";
             std::cout << "=================================================================\n\n";
             std::cout << "  Awaken at least one unlocked sentient race to begin watching.\n\n";
+
             for (size_t i = 0; i < catalog.size(); ++i) {
                 bool unlocked = store.IsRaceUnlocked(catalog[i]);
                 std::cout << "  [" << (i + 1) << "] " << catalog[i].factionName
-                    << " (" << catalog[i].speciesName << " | Prefers: "
-                    << WorldCatalog::BiomeToString(catalog[i].preferredBiome) << ") - ";
+                    << " (" << catalog[i].speciesName << ") - ";
                 if (unlocked) {
                     std::cout << catalog[i].costOP << " OP\n";
                 }
                 else {
                     std::cout << "[LOCKED - Unlock in Store]\n";
                 }
-                std::cout << "      " << catalog[i].summary << "\n\n";
+                std::cout << "      Preferred Biome: " << WorldCatalog::BiomeToString(catalog[i].preferredBiome)
+                    << " | Bonus: " << catalog[i].bonusSummary << "\n"
+                    << "      " << catalog[i].summary << "\n\n";
             }
+
             if (sim.HasAnyAgent()) {
                 std::cout << "  [B] Begin World Observation\n";
             }
             std::cout << "  [S] Open Overseer Store\n";
             std::cout << "  [Q] Cancel & Return to Main Menu\n";
             std::cout << "-----------------------------------------------------------------\n";
+
             if (!statusMsg.empty()) {
                 std::cout << ">> " << statusMsg << "\n\n";
             }
+
             std::cout << "Select an option: ";
             std::string input;
             if (!std::getline(std::cin, input) || input == "q" || input == "Q") {
@@ -382,6 +392,7 @@ namespace {
             if ((input == "b" || input == "B") && sim.HasAnyAgent()) {
                 return true;
             }
+
             char* endPtr = nullptr;
             long choice = std::strtol(input.c_str(), &endPtr, 10);
             if (endPtr != input.c_str() && *endPtr == '\0' && choice >= 1 && choice <= static_cast<long>(catalog.size())) {
@@ -398,6 +409,7 @@ namespace {
                     statusMsg = "Insufficient Overseer Points! Need " + std::to_string(selected.costOP) + " OP.";
                     continue;
                 }
+
                 int chosenSectorId = -1;
                 for (size_t i = 0; i < sectors.size(); ++i) {
                     if (sectors[i].ownerAgentId == -1) {
@@ -410,6 +422,7 @@ namespace {
                         }
                     }
                 }
+
                 if (chosenSectorId != -1 && overseer.SpendPoints(selected.costOP)) {
                     sim.AddAgent(selected.factionName,
                         selected.speciesName,
@@ -417,8 +430,14 @@ namespace {
                         chosenSectorId,
                         selected.startingAggression,
                         selected.startingAdaptability,
+                        selected.foodBonus,
+                        selected.materialBonus,
+                        selected.tradeBonus,
+                        selected.combatBonus,
+                        selected.bonusSummary,
                         &overseer);
-                    statusMsg = "Awakened " + selected.factionName + " in " + sectors[static_cast<std::size_t>(chosenSectorId)].name + "!";
+                    statusMsg = "Awakened " + selected.factionName + " in " +
+                        sectors[static_cast<std::size_t>(chosenSectorId)].name + "!";
                 }
             }
             else {
@@ -428,6 +447,7 @@ namespace {
             }
         }
     }
+
     void RenderAchievementsScreen(const Sim& sim, const Overseer& overseer) {
         ClearConsole();
         const AchievementTracker& ach = sim.GetAchievements();
@@ -550,31 +570,34 @@ namespace {
                 " | Mat: " + std::to_string(sectors[i].materialSupply),
                 width);
         }
-        AppendWrappedPaddedLine(lines, "[CIVILIZATIONS]", width);
-        for (size_t i = 0; i < agents.size(); ++i) {
-            if (agents[i].population <= 0) {
-                AppendWrappedPaddedLine(lines,
-                    "  * " + agents[i].name + " (" + agents[i].species + ") - EXTINCT",
-                    width);
-                continue;
+        AppendWrappedPaddedLine(lines, "    AppendWrappedPaddedLine(lines, "[CIVILIZATIONS]", width);
+            for (size_t i = 0; i < agents.size(); ++i) {
+                if (agents[i].population <= 0) {
+                    AppendWrappedPaddedLine(lines,
+                        "  * " + agents[i].name + " (" + agents[i].species + ") - EXTINCT",
+                        width);
+                    continue;
+                }
+                std::string regionName = "Unknown";
+                if (agents[i].homeSectorId >= 0 && agents[i].homeSectorId < static_cast<int>(sectors.size())) {
+                    regionName = sectors[static_cast<std::size_t>(agents[i].homeSectorId)].name;
+                }
+                std::string civLine =
+                    "  * [" + std::to_string(agents[i].id) + "] " + agents[i].name +
+                    " (" + agents[i].species + " | Pref: " + WorldCatalog::BiomeToString(agents[i].preferredBiome) + ")" +
+                    " | Pop: " + std::to_string(agents[i].population) +
+                    " | Food: " + std::to_string(agents[i].food) +
+                    " | Mat: " + std::to_string(agents[i].materials) +
+                    " | Aggr: " + std::to_string(agents[i].aggression) +
+                    " | Region: " + regionName;
+                if (!agents[i].bonusSummary.empty()) {
+                    civLine += " | Perk: " + agents[i].bonusSummary;
+                }
+                if (agents[i].hasGuidance) {
+                    civLine += " [Whisper: " + Sim::GoalToString(agents[i].suggestedGoal) + "]";
+                }
+                AppendWrappedPaddedLine(lines, civLine, width);
             }
-            std::string regionName = "Unknown";
-            if (agents[i].homeSectorId >= 0 && agents[i].homeSectorId < static_cast<int>(sectors.size())) {
-                regionName = sectors[static_cast<std::size_t>(agents[i].homeSectorId)].name;
-            }
-            std::string civLine =
-                "  * [" + std::to_string(agents[i].id) + "] " + agents[i].name +
-                " (" + agents[i].species + ")" +
-                " | Pop: " + std::to_string(agents[i].population) +
-                " | Food: " + std::to_string(agents[i].food) +
-                " | Mat: " + std::to_string(agents[i].materials) +
-                " | Aggr: " + std::to_string(agents[i].aggression) +
-                " | Region: " + regionName;
-            if (agents[i].hasGuidance) {
-                civLine += " [Whisper: " + Sim::GoalToString(agents[i].suggestedGoal) + "]";
-            }
-            AppendWrappedPaddedLine(lines, civLine, width);
-        }
         std::vector<std::string> footer;
         AppendWrappedPaddedLine(footer, "-----------------------------------------------------------------", width);
         AppendWrappedPaddedLine(footer,

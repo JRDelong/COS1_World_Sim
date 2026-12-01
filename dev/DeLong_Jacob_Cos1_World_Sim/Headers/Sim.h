@@ -44,12 +44,19 @@ struct Agent {
     int adaptability = 50;
     int homeSectorId = 0;
 
+    int foodBonus = 0;
+    int materialBonus = 0;
+    int tradeBonus = 0;
+    int combatBonus = 0;
+    std::string bonusSummary;
+
     AgentGoal currentGoal = AgentGoal::Forage;
     int targetSectorId = -1;
 
     bool hasGuidance = false;
     AgentGoal suggestedGoal = AgentGoal::Farm;
 };
+
 
 struct WorldModifier {
     std::string id;
@@ -86,7 +93,13 @@ public:
         int startSectorId,
         int startingAggression = 30,
         int startingAdaptability = 50,
+        int foodBonus = 0,
+        int materialBonus = 0,
+        int tradeBonus = 0,
+        int combatBonus = 0,
+        const std::string& bonusSummary = "",
         Overseer* overseer = nullptr);
+
 
     void ApplyWorldModifier(const WorldModifier& modifier);
     bool HasActiveModifier(const std::string& modifierId) const;
