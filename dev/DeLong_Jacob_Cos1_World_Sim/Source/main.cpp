@@ -637,7 +637,7 @@ namespace {
         bool paused = false;
         bool needsRedraw = true;
         int speedMultiplier = 1;
-        constexpr double secondsPerTick = 1.0;
+        constexpr double secondsPerTick = 10.0;
         auto previousFrame = clock::now();
         std::chrono::duration<double> accumulator(0.0);
         ClearConsole();
@@ -755,12 +755,14 @@ namespace {
             }
             if (choice == "1") {
                 Overseer overseer(1000);
-                Store store("store_unlocks.txt");
+                Store store;
                 Sim sim;
+
                 if (RunGenesisBiomes(sim, overseer, store) && RunGenesisRaces(sim, overseer, store)) {
                     RunObserverSession(sim, overseer, store, settings);
                 }
             }
+
             else if (choice == "2") {
                 ClearConsole();
                 std::cout << "===============================================\n";
