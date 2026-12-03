@@ -1,7 +1,7 @@
 #include "Store.h"
 
 Store::Store() {
-    // Starter unlocks for a new session
+
     unlockedBiomes.insert(GetBiomeID(BiomeType::Forest));
 
     std::vector<RacePreset> races = WorldCatalog::GetStarterRaces();
@@ -20,7 +20,7 @@ bool Store::PurchaseRace(std::size_t index, Overseer& overseer, Sim& sim, std::s
     const RacePreset& selected = races[index];
     const std::vector<Sector>& sectors = sim.GetSectors();
 
-    // Find an unclaimed sector, preferring the race's preferred biome
+
     int chosenSectorId = -1;
     for (size_t i = 0; i < sectors.size(); ++i) {
         if (sectors[i].ownerAgentId == -1) {

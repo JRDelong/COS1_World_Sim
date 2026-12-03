@@ -53,7 +53,7 @@ void Sim::StepSingleTick(Overseer* overseer) {
             continue;
         }
 
-        // Find strongest ally and worst rival to provide social context for life events
+
         std::string strongestAlly;
         int bestAllyRel = 34;
         std::string worstRival;
