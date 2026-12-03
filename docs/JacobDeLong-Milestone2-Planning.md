@@ -143,4 +143,5 @@ If no → refine your plan first 
 ## 😈 Final Thought  
   
 > Plan it now… or debug it later.
-> I have found that while planning things works well enough, I have made more progress with debugging to help work through what I want the program to do and why it might not be working that way.
+
+I have found that while planning things works well enough, I have made more progress with debugging to help work through what I want the program to do and why it might not be working that way.
