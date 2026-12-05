@@ -1,6 +1,14 @@
 
 #include "Sim.h"
+#include "LifeEventSystem.h"
+
+#include <conio.h>
+#include <chrono>
+#include <thread>
 #include <algorithm>
+#include <iostream>
+#include <string>
+#include <cstdlib>
 
 Sim::Sim()
     : currentTick(0),
@@ -52,7 +60,6 @@ void Sim::StepSingleTick(Overseer* overseer) {
         if (agent.homeSectorId < 0 || agent.homeSectorId >= static_cast<int>(sectors.size())) {
             continue;
         }
-
 
         std::string strongestAlly;
         int bestAllyRel = 34;
@@ -126,7 +133,6 @@ void Sim::StepSingleTick(Overseer* overseer) {
     ProcessAchievements(overseer);
 }
 
-
 void Sim::EvaluateMilestones(Overseer* overseer) {
     ProcessAchievements(overseer);
 }
@@ -191,7 +197,6 @@ void Sim::AddAgent(const std::string& name,
     );
     ProcessAchievements(overseer);
 }
-
 
 void Sim::ApplyWorldModifier(const WorldModifier& modifier) {
     for (size_t i = 0; i < activeModifiers.size(); ++i) {
@@ -497,6 +502,7 @@ bool Sim::TryApplyGuidance(Agent& agent) {
     );
     return true;
 }
+
 void Sim::EvaluateAgentNeeds(Agent& agent) {
     if (sectors.empty()) {
         return;
@@ -511,7 +517,6 @@ void Sim::EvaluateAgentNeeds(Agent& agent) {
     int safeFoodBuffer = consumption + 15;
     agent.targetSectorId = agent.homeSectorId;
 
-    // 1. Emergency survival: Forage wild food before starvation hits
     if (agent.food < emergencyFood) {
         int bestFood = 14;
         int bestSector = -1;
@@ -528,7 +533,6 @@ void Sim::EvaluateAgentNeeds(Agent& agent) {
         }
     }
 
-    // 2. Build a safe food reserve via Farming
     if (agent.food < safeFoodBuffer) {
         agent.currentGoal = AgentGoal::Farm;
         int bestRegen = -1;
@@ -544,7 +548,6 @@ void Sim::EvaluateAgentNeeds(Agent& agent) {
         return;
     }
 
-    // 3. Post-crisis bracing: Fortify defenses right after a raid or disaster
     if (agent.ticksSinceLastCrisis <= 2 && agent.materials < 30) {
         agent.currentGoal = AgentGoal::Fortify;
         int bestMat = -1;
@@ -557,8 +560,15 @@ void Sim::EvaluateAgentNeeds(Agent& agent) {
         return;
     }
 
-    // 4. Peaceful expansion into open sectors
-    if (agent.materials >= 20) {
+    int ownedSectors = 0;
+    for (size_t i = 0; i < sectors.size(); ++i) {
+        if (sectors[i].ownerAgentId == agent.id) {
+            ++ownedSectors;
+        }
+    }
+    int popCap = std::max(50, ownedSectors * 50);
+
+    if (agent.materials >= 20 && (agent.population >= popCap - 5 || agent.materials >= 20)) {
         int bestScore = -1000;
         int bestSector = -1;
 
@@ -579,7 +589,6 @@ void Sim::EvaluateAgentNeeds(Agent& agent) {
         }
     }
 
-    // 5. Targeted Raids: Retaliate against hated attackers or prey on weakened rivals
     int bestRaidSector = -1;
     int bestTargetPriority = -1000;
 
@@ -596,7 +605,6 @@ void Sim::EvaluateAgentNeeds(Agent& agent) {
 
         int rel = GetRelation(agent, rival.id);
 
-        // Never betray an ally
         if (rel >= 35) {
             continue;
         }
@@ -612,7 +620,7 @@ void Sim::EvaluateAgentNeeds(Agent& agent) {
             int priority = -rel;
             if (isVengeanceTarget) priority += 50;
             if (isWeakTarget) priority += 30;
-            if (sectors[i].id != rival.homeSectorId) priority += 15; // Prefer outer colonies first
+            if (sectors[i].id != rival.homeSectorId) priority += 15;
 
             if (priority > bestTargetPriority) {
                 bestTargetPriority = priority;
@@ -627,7 +635,6 @@ void Sim::EvaluateAgentNeeds(Agent& agent) {
         return;
     }
 
-    // 6. Diplomatic Trade: Prefer allies or neutral neighbors with surplus materials
     if (agent.materials < 25 && agent.food >= 15) {
         int bestTradeSector = -1;
         int bestTradeRel = -1000;
@@ -650,7 +657,6 @@ void Sim::EvaluateAgentNeeds(Agent& agent) {
         }
     }
 
-    // 7. Default: Fortify and stockpile materials
     agent.currentGoal = AgentGoal::Fortify;
     agent.targetSectorId = agent.homeSectorId;
     int bestMat = -1;
@@ -778,67 +784,105 @@ void Sim::ExecuteAgentAction(Agent& agent) {
             defenderId != agent.id) {
 
             Agent& defender = agents[defenderId];
+            if (defender.population <= 0 || agent.population <= 0) {
+                break;
+            }
 
             ++totalRaids;
+            defender.lastAttackerId = agent.id;
+            defender.ticksSinceLastCrisis = 0;
+            ModifyRelation(agent, defender, -25);
+
+            int roll = ComputeDeterministicRoll(agent.id * 17 + defender.id * 31);
 
             int attackPower =
-                agent.population + (agent.aggression / 5) + agent.combatBonus;
+                (agent.population / 4) + (agent.aggression / 15) + agent.combatBonus + (roll % 4);
 
             int defensePower =
-                defender.population + (defender.materials / 4) + defender.combatBonus;
+                (defender.population / 4) + (defender.materials / 6) + defender.combatBonus + ((100 - roll) % 4);
+
+            int defenderDeaths = std::max(1, attackPower - (defensePower / 3));
+            int attackerDeaths = std::max(1, (defensePower / 2) - (attackPower / 4));
+
+            defenderDeaths = std::min(defenderDeaths, std::max(1, defender.population / 2));
+            attackerDeaths = std::min(attackerDeaths, std::max(1, agent.population / 3));
 
             if (attackPower > defensePower) {
-                int stolenFood =
-                    std::min(defender.food, 20);
+                defender.population = ClampValue(defender.population - defenderDeaths, 0, 10000);
+                agent.population = ClampValue(agent.population - attackerDeaths, 0, 10000);
+
+                int stolenFood = std::min(defender.food, std::max(5, agent.population / 3));
+                int stolenMat = std::min(defender.materials, 5);
 
                 defender.food -= stolenFood;
                 agent.food += stolenFood;
+                defender.materials -= stolenMat;
+                agent.materials += stolenMat;
 
-                defender.population = ClampValue(
-                    defender.population - 3, 0, 10000
+                LogEvent(
+                    EventCategory::Conflict,
+                    "Raid bloodshed in " + target.name + "! " + agent.name + " lost " +
+                    std::to_string(attackerDeaths) + " warriors while " + defender.name +
+                    " suffered " + std::to_string(defenderDeaths) + " casualties and lost " +
+                    std::to_string(stolenFood) + " food."
                 );
 
-                agent.population = ClampValue(
-                    agent.population - 1, 0, 10000
-                );
-
-                if (defender.population == 0 ||
-                    target.id != defender.homeSectorId) {
-
+                if (defender.population == 0 || target.id != defender.homeSectorId) {
                     target.ownerAgentId = agent.id;
 
                     LogEvent(
                         EventCategory::Conflict,
-                        "The " + agent.name +
-                        " drove the " + defender.name +
-                        " from " + target.name +
-                        " and seized control of the region."
-                    );
-                }
-                else {
-                    LogEvent(
-                        EventCategory::Conflict,
-                        "Violence erupted in " + target.name +
-                        " as the " + agent.name +
-                        " raided the " + defender.name +
-                        " settlement for supplies."
+                        "The " + agent.name + " drove the " + defender.name +
+                        " from " + target.name + " and seized control of the region."
                     );
                 }
             }
             else {
-                agent.population = ClampValue(
-                    agent.population - 3, 0, 10000
+
+                int failedAttackerDeaths = std::min(
+                    std::max(2, attackerDeaths + 2),
+                    std::max(1, agent.population / 2)
+                );
+                int repelledDefenderDeaths = std::min(
+                    std::max(1, defenderDeaths / 2),
+                    std::max(1, defender.population / 4)
                 );
 
-                agent.aggression = ClampValue(
-                    agent.aggression - 10, 0, 100
-                );
+                agent.population = ClampValue(agent.population - failedAttackerDeaths, 0, 10000);
+                defender.population = ClampValue(defender.population - repelledDefenderDeaths, 0, 10000);
+                agent.aggression = ClampValue(agent.aggression - 10, 0, 100);
 
                 LogEvent(
                     EventCategory::Conflict,
-                    "The " + defender.name +
-                    " defended " + target.name +
-                    " against an attack by the " + agent.name + "."
+                    "The " + defender.name + " repelled a raid on " + target.name +
+                    " by the " + agent.name + " (" + std::to_string(failedAttackerDeaths) +
+                    " attackers slain, " + std::to_string(repelledDefenderDeaths) + " defenders lost)."
+                );
+            }
+
+            if (defender.population <= 0) {
+                defender.population = 0;
+                for (size_t s = 0; s < sectors.size(); ++s) {
+                    if (sectors[s].ownerAgentId == defender.id) {
+                        sectors[s].ownerAgentId = -1;
+                    }
+                }
+                LogEvent(
+                    EventCategory::Civilization,
+                    "EXTINCTION: The " + defender.name + " (" + defender.species + ") were wiped out in war."
+                );
+            }
+
+            if (agent.population <= 0) {
+                agent.population = 0;
+                for (size_t s = 0; s < sectors.size(); ++s) {
+                    if (sectors[s].ownerAgentId == agent.id) {
+                        sectors[s].ownerAgentId = -1;
+                    }
+                }
+                LogEvent(
+                    EventCategory::Civilization,
+                    "EXTINCTION: The " + agent.name + " (" + agent.species + ") perished during their assault."
                 );
             }
         }
@@ -848,17 +892,55 @@ void Sim::ExecuteAgentAction(Agent& agent) {
 }
 
 void Sim::UpdatePopulationAndTraits(Agent& agent) {
+    if (agent.population <= 0) {
+        return;
+    }
+
     int consumption = std::max(1, agent.population / 3);
+
+    int ownedSectors = 0;
+    for (size_t i = 0; i < sectors.size(); ++i) {
+        if (sectors[i].ownerAgentId == agent.id) {
+            ++ownedSectors;
+        }
+    }
+    int popCap = std::max(50, (ownedSectors * 50) + (agent.materials / 2));
+    if (popCap > 10000) {
+        popCap = 10000;
+    }
+
     if (agent.food >= consumption) {
         agent.food -= consumption;
-        if (agent.population < 200) {
-            if (agent.food >= agent.population * 2) {
-                agent.population += 2;
+
+        int surplusThreshold = consumption * 3;
+        if (agent.food >= surplusThreshold && agent.population < popCap) {
+            int growth = std::max(1, agent.population / 12);
+
+            if (agent.food >= consumption * 6) {
+                growth += 1;
             }
-            else if (agent.food >= consumption + 10) {
-                agent.population += 1;
+
+            if (agent.homeSectorId >= 0 && agent.homeSectorId < static_cast<int>(sectors.size())) {
+                int harmony = CalculateBiomeHarmony(agent, sectors[agent.homeSectorId]);
+                if (harmony >= 15) {
+                    growth += 1;
+                }
+            }
+
+            int actualGrowth = std::min(growth, popCap - agent.population);
+            if (actualGrowth > 0) {
+                agent.population += actualGrowth;
+                agent.food = std::max(0, agent.food - actualGrowth);
+
+                LogEvent(
+                    EventCategory::Civilization,
+                    agent.name + " thrived and grew by +" + std::to_string(actualGrowth) +
+                    " population (Total: " + std::to_string(agent.population) +
+                    "/" + std::to_string(popCap) + ")."
+                );
             }
         }
+
         if (agent.population >= 26 || agent.materials >= 35) {
             agent.aggression = ClampValue(agent.aggression + 2, 0, 100);
         }
@@ -866,12 +948,26 @@ void Sim::UpdatePopulationAndTraits(Agent& agent) {
     else {
         int deficit = consumption - agent.food;
         agent.food = 0;
-        agent.population = ClampValue(agent.population - std::max(1, deficit), 0, 10000);
+
+        int starvationDeaths = std::max(1, (deficit + 1) / 2);
+        if (deficit >= consumption) {
+            starvationDeaths += agent.population / 10;
+        }
+
+        agent.population = ClampValue(agent.population - starvationDeaths, 0, 10000);
         agent.aggression = ClampValue(agent.aggression + 5, 0, 100);
+        agent.ticksSinceLastCrisis = 0;
+
+        LogEvent(
+            EventCategory::Civilization,
+            agent.name + " lost " + std::to_string(starvationDeaths) +
+            " lives to starvation (Pop: " + std::to_string(agent.population) + ")."
+        );
+
         if (agent.population == 0) {
             LogEvent(
                 EventCategory::Civilization,
-                agent.name + " (" + agent.species + ") perished from famine."
+                "EXTINCTION: " + agent.name + " (" + agent.species + ") perished from famine."
             );
             for (size_t i = 0; i < sectors.size(); ++i) {
                 if (sectors[i].ownerAgentId == agent.id) {
@@ -881,6 +977,7 @@ void Sim::UpdatePopulationAndTraits(Agent& agent) {
             return;
         }
     }
+
     if (agent.homeSectorId >= 0 && agent.homeSectorId < static_cast<int>(sectors.size())) {
         BiomeType homeBiome = sectors[agent.homeSectorId].biome;
         if (homeBiome != agent.preferredBiome) {
@@ -896,6 +993,7 @@ void Sim::UpdatePopulationAndTraits(Agent& agent) {
         }
     }
 }
+
 void Sim::ProcessAchievements(Overseer* overseer) {
     WorldMilestoneStats stats;
     stats.totalSectors = static_cast<int>(sectors.size());
@@ -911,7 +1009,7 @@ void Sim::ProcessAchievements(Overseer* overseer) {
             }
         }
     }
-    std::vector unlockedNow = achievements.Evaluate(stats);
+    auto unlockedNow = achievements.Evaluate(stats);
     for (size_t i = 0; i < unlockedNow.size(); ++i) {
         if (overseer != nullptr) {
             overseer->EarnPoints(unlockedNow[i].rewardPoints);
@@ -923,6 +1021,7 @@ void Sim::ProcessAchievements(Overseer* overseer) {
         );
     }
 }
+
 int Sim::GetTotalFoodRegenMod() const {
     int total = 0;
     for (size_t i = 0; i < activeModifiers.size(); ++i) {
@@ -930,6 +1029,7 @@ int Sim::GetTotalFoodRegenMod() const {
     }
     return total;
 }
+
 int Sim::GetTotalMaterialRegenMod() const {
     int total = 0;
     for (size_t i = 0; i < activeModifiers.size(); ++i) {
@@ -937,6 +1037,7 @@ int Sim::GetTotalMaterialRegenMod() const {
     }
     return total;
 }
+
 int Sim::GetTotalAggressionDriftMod() const {
     int total = 0;
     for (size_t i = 0; i < activeModifiers.size(); ++i) {
@@ -944,6 +1045,7 @@ int Sim::GetTotalAggressionDriftMod() const {
     }
     return total;
 }
+
 int Sim::GetTotalTradeBonusMod() const {
     int total = 0;
     for (size_t i = 0; i < activeModifiers.size(); ++i) {
@@ -951,6 +1053,7 @@ int Sim::GetTotalTradeBonusMod() const {
     }
     return total;
 }
+
 int Sim::GetTotalHarmonyMod() const {
     int total = 0;
     for (size_t i = 0; i < activeModifiers.size(); ++i) {
@@ -958,12 +1061,14 @@ int Sim::GetTotalHarmonyMod() const {
     }
     return total;
 }
+
 int Sim::CalculateBiomeHarmony(const Agent& agent, const Sector& sector) const {
     int baseHarmony = (agent.preferredBiome == sector.biome)
         ? 30
         : (-20 + (agent.adaptability / 5));
     return baseHarmony + GetTotalHarmonyMod();
 }
+
 void Sim::LogEvent(EventCategory category, const std::string& text) {
     SimEvent entry;
     entry.tick = currentTick;
@@ -974,6 +1079,7 @@ void Sim::LogEvent(EventCategory category, const std::string& text) {
         eventLog.erase(eventLog.begin());
     }
 }
+
 int Sim::ClampValue(int value, int minVal, int maxVal) const {
     if (value < minVal) {
         return minVal;
@@ -983,6 +1089,7 @@ int Sim::ClampValue(int value, int minVal, int maxVal) const {
     }
     return value;
 }
+
 int Sim::GetRelation(const Agent& a, int otherId) const {
     auto it = a.relations.find(otherId);
     return (it != a.relations.end()) ? it->second : 0;
@@ -992,6 +1099,7 @@ void Sim::ModifyRelation(Agent& a, Agent& b, int delta) {
     a.relations[b.id] = ClampValue(GetRelation(a, b.id) + delta, -100, 100);
     b.relations[a.id] = ClampValue(GetRelation(b, a.id) + delta, -100, 100);
 }
+
 void Sim::ProcessInterFactionReactions() {
     for (size_t i = 0; i < agents.size(); ++i) {
         Agent& actor = agents[i];

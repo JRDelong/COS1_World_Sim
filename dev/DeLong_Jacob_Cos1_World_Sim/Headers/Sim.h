@@ -60,6 +60,7 @@ struct Agent {
     std::unordered_map<int, int> relations;
     int lastAttackerId = -1;
     int ticksSinceLastCrisis = 99;
+    int starvationTicks = 0;
 };
 
 struct WorldModifier {
@@ -90,6 +91,10 @@ public:
     void StepSingleTick(Overseer* overseer = nullptr);
     void EvaluateMilestones(Overseer* overseer);
 
+    void ProcessPopulationLifecycle(Agent& agent);
+    void ApplyRaidCasualties(Agent& attacker, Agent& defender, int sectorDefenseBonus);
+    void HandleCivilizationExtinction(Agent& agent);
+
     void AddSector(const std::string& name, BiomeType biome, int food, int materials);
     void AddAgent(const std::string& name,
         const std::string& species,
@@ -103,6 +108,8 @@ public:
         int combatBonus = 0,
         const std::string& bonusSummary = "",
         Overseer* overseer = nullptr);
+
+    int CalculatePopulationCap(const Agent& agent) const;
 
     void ApplyWorldModifier(const WorldModifier& modifier);
     bool HasActiveModifier(const std::string& modifierId) const;
