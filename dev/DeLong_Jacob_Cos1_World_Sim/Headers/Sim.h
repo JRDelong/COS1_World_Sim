@@ -3,6 +3,7 @@
 #include "LifeEventSystem.h"
 #include "WorldData.h"
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 enum class AgentGoal {
@@ -44,11 +45,22 @@ struct Agent {
     int adaptability = 50;
     int homeSectorId = 0;
 
+    int foodBonus = 0;
+    int materialBonus = 0;
+    int tradeBonus = 0;
+    int combatBonus = 0;
+    std::string bonusSummary;
+
     AgentGoal currentGoal = AgentGoal::Forage;
     int targetSectorId = -1;
 
     bool hasGuidance = false;
     AgentGoal suggestedGoal = AgentGoal::Farm;
+
+    std::unordered_map<int, int> relations;
+    int lastAttackerId = -1;
+    int ticksSinceLastCrisis = 99;
+    int starvationTicks = 0;
 };
 
 struct WorldModifier {
@@ -79,6 +91,10 @@ public:
     void StepSingleTick(Overseer* overseer = nullptr);
     void EvaluateMilestones(Overseer* overseer);
 
+    void ProcessPopulationLifecycle(Agent& agent);
+    void ApplyRaidCasualties(Agent& attacker, Agent& defender, int sectorDefenseBonus);
+    void HandleCivilizationExtinction(Agent& agent);
+
     void AddSector(const std::string& name, BiomeType biome, int food, int materials);
     void AddAgent(const std::string& name,
         const std::string& species,
@@ -86,7 +102,14 @@ public:
         int startSectorId,
         int startingAggression = 30,
         int startingAdaptability = 50,
+        int foodBonus = 0,
+        int materialBonus = 0,
+        int tradeBonus = 0,
+        int combatBonus = 0,
+        const std::string& bonusSummary = "",
         Overseer* overseer = nullptr);
+
+    int CalculatePopulationCap(const Agent& agent) const;
 
     void ApplyWorldModifier(const WorldModifier& modifier);
     bool HasActiveModifier(const std::string& modifierId) const;
@@ -100,6 +123,7 @@ public:
     const std::vector<WorldModifier>& GetActiveModifiers() const;
     const AchievementTracker& GetAchievements() const;
     std::vector<SimEvent> GetRecentEvents(int maxCount) const;
+    int GetRelation(const Agent& a, int otherId) const;
 
     static std::string GoalToString(AgentGoal goal);
     static std::string CategoryTag(EventCategory cat);
@@ -123,8 +147,10 @@ private:
     void EvaluateAgentNeeds(Agent& agent);
     void ExecuteAgentAction(Agent& agent);
     void UpdatePopulationAndTraits(Agent& agent);
+    void ProcessInterFactionReactions();
     void ProcessAchievements(Overseer* overseer);
 
+    void ModifyRelation(Agent& a, Agent& b, int delta);
     bool TryApplyGuidance(Agent& agent);
     int ComputeDeterministicRoll(int salt) const;
     int GetTotalFoodRegenMod() const;
@@ -136,6 +162,7 @@ private:
     void LogEvent(EventCategory category, const std::string& text);
     int ClampValue(int value, int minVal, int maxVal) const;
 };
+
 
 
 

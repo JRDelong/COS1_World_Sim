@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Sim.h"
 #include "WorldData.h"
 #include <cstddef>
 #include <string>
@@ -9,8 +10,10 @@ class Store {
 public:
     Store();
 
-    bool PurchaseRace(std::size_t index, Overseer& overseer, std::string& outStatus);
-    bool PurchaseBiome(std::size_t index, Overseer& overseer, std::string& outStatus);
+
+    bool PurchaseRace(std::size_t index, Overseer& overseer, Sim& sim, std::string& outStatus);
+    bool PurchaseBiome(std::size_t index, Overseer& overseer, Sim& sim, std::string& outStatus);
+
 
     bool IsRaceUnlocked(const RacePreset& race) const;
     bool IsBiomeUnlocked(BiomeType biome) const;
@@ -22,5 +25,6 @@ private:
     std::string GetRaceID(const RacePreset& race) const;
     int GetBiomeID(BiomeType biome) const;
 };
+
 
 

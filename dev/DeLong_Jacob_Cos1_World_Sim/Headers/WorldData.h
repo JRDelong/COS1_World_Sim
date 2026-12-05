@@ -27,8 +27,15 @@ struct RacePreset {
     int startingAggression = 30;
     int startingAdaptability = 50;
     int costOP = 300;
+
+    int foodBonus = 0;
+    int materialBonus = 0;
+    int tradeBonus = 0;
+    int combatBonus = 0;
+    std::string bonusSummary;
     std::string summary;
 };
+
 
 struct AchievementItem {
     std::string id;
