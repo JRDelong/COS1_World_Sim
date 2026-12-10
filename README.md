@@ -34,7 +34,7 @@ Next step is a Profile or Save/Load system to continue playing the game and not 
 
 ### Week 3
 
-Stay tuned, this stand up is coming soon...
+Refactoring files to make them easier to manage. created new classes for AgentAI, Dimplomacy, Combatsystem and StoreUI. Finetuning the play loop. so far still do not have an actual end game. Installed a Profile system to save and load from. You can view and create the Profile then decide to start a new game or load an current one. Next step is undecided. The game feels more or less complete. Maybe create an endgame to have the game end. But watching the world is enjoyable too.
 
 ### Week 4
 
