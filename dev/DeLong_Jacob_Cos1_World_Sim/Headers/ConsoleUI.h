@@ -1,24 +1,21 @@
 #pragma once
 
 #include <string>
-#include <vector>
 
 namespace ConsoleUI {
     void ClearConsole();
-    void MoveCursorWindowTop();
+    void ClearScreen();
     void SetCursorVisible(bool visible);
+    void PauseForEnter(const std::string& prompt = "  Press Enter to continue...");
     int GetVisibleConsoleWidth();
     int GetVisibleConsoleHeight();
 
-    void AppendWrappedPaddedLine(std::vector<std::string>& lines,
-        const std::string& text,
-        int width,
-        const std::string& wrapIndent = "      ");
+    void PrintHeader(const std::string& title);
+    void PrintDivider();
+    void PauseWithMessage(const std::string& message = "");
 
-    void PauseForEnter(const std::string& prompt = "Press Enter to return...");
-    void PrintBoxMenu(const std::string& title,
-        const std::string& subtitle,
-        const std::vector<std::string>& options);
-
-    bool TryParseChoice(const std::string& input, int min, int max, int& outChoice);
+    bool TryParseChoice(const std::string& input, int& outChoice);
+    bool TryParseChoice(const std::string& input, int minVal, int maxVal, int& outChoice);
 }
+
+
