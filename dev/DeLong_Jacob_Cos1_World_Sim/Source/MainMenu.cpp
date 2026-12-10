@@ -20,7 +20,7 @@ std::vector<std::string> MainMenu::GetMainOptions() {
 std::vector<std::string> MainMenu::GetSingleplayerOptions() {
     std::vector<std::string> options;
     options.push_back("Start New World Observation");
-    options.push_back("Load Saved World (Coming Soon)");
+    options.push_back("Load Saved World");
     options.push_back("Back to Main Menu");
     return options;
 }

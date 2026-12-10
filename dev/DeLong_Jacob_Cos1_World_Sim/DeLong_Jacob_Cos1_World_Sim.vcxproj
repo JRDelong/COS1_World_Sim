@@ -18,6 +18,41 @@
       <Platform>x64</Platform>
     </ProjectConfiguration>
   </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="Headers\AgentAI.h" />
+    <ClInclude Include="Headers\CombatSystem.h" />
+    <ClInclude Include="Headers\ConsoleUI.h" />
+    <ClInclude Include="Headers\DiplomacySystem.h" />
+    <ClInclude Include="Headers\LifeEventSystem.h" />
+    <ClInclude Include="Headers\MainMenu.h" />
+    <ClInclude Include="Headers\ObserverSession.h" />
+    <ClInclude Include="Headers\Profile.h" />
+    <ClInclude Include="Headers\ProfileManager.h" />
+    <ClInclude Include="Headers\ProfileUI.h" />
+    <ClInclude Include="Headers\Sim.h" />
+    <ClInclude Include="Headers\SimTypes.h" />
+    <ClInclude Include="Headers\SimUtils.h" />
+    <ClInclude Include="Headers\Store.h" />
+    <ClInclude Include="Headers\StoreUI.h" />
+    <ClInclude Include="Headers\WorldData.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Source\AgentAI.cpp" />
+    <ClCompile Include="Source\CombatSystem.cpp" />
+    <ClCompile Include="Source\ConsoleUI.cpp" />
+    <ClCompile Include="Source\DiplomacySystem.cpp" />
+    <ClCompile Include="Source\LifeEventSystem.cpp" />
+    <ClCompile Include="Source\main.cpp" />
+    <ClCompile Include="Source\MainMenu.cpp" />
+    <ClCompile Include="Source\ObserverSession.cpp" />
+    <ClCompile Include="Source\ProfileManager.cpp" />
+    <ClCompile Include="Source\ProfileUI.cpp" />
+    <ClCompile Include="Source\Sim.cpp" />
+    <ClCompile Include="Source\SimUtils.cpp" />
+    <ClCompile Include="Source\Store.cpp" />
+    <ClCompile Include="Source\StoreUI.cpp" />
+    <ClCompile Include="Source\WorldData.cpp" />
+  </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>18.0</VCProjectVersion>
     <Keyword>Win32Proj</Keyword>
@@ -142,21 +177,6 @@
       <EnableSegmentHeap>true</EnableSegmentHeap>
     </Manifest>
   </ItemDefinitionGroup>
-  <ItemGroup>
-    <ClInclude Include="Headers\LifeEventSystem.h" />
-    <ClInclude Include="Headers\MainMenu.h" />
-    <ClInclude Include="Headers\Sim.h" />
-    <ClInclude Include="Headers\Store.h" />
-    <ClInclude Include="Headers\WorldData.h" />
-  </ItemGroup>
-  <ItemGroup>
-    <ClCompile Include="Source\LifeEventSystem.cpp" />
-    <ClCompile Include="Source\main.cpp" />
-    <ClCompile Include="Source\MainMenu.cpp" />
-    <ClCompile Include="Source\Sim.cpp" />
-    <ClCompile Include="Source\Store.cpp" />
-    <ClCompile Include="Source\WorldData.cpp" />
-  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

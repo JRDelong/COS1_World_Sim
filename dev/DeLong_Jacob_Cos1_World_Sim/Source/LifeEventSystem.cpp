@@ -30,14 +30,12 @@ LifeEventResult LifeEventSystem::TryGenerateEvent(
     LifeEventResult result;
     unsigned int roll = HashState(currentTick, agentId, population, food) % 100u;
 
-    // ~28% base chance per tick so the Chronicle stays meaningful without spam
     if (roll >= 28u) {
         return result;
     }
 
     std::vector<LifeEventResult> pool;
 
-    // 1. Post-Crisis Recovery & Grief Events
     if (ticksSinceLastCrisis <= 3) {
         pool.push_back({
             true,
@@ -52,7 +50,6 @@ LifeEventResult LifeEventSystem::TryGenerateEvent(
             });
     }
 
-    // 2. Rival-Reactive Events
     if (!rivalName.empty()) {
         pool.push_back({
             true,
@@ -69,7 +66,6 @@ LifeEventResult LifeEventSystem::TryGenerateEvent(
         }
     }
 
-    // 3. Ally-Reactive Events
     if (!allyName.empty()) {
         pool.push_back({
             true,
@@ -79,7 +75,6 @@ LifeEventResult LifeEventSystem::TryGenerateEvent(
             });
     }
 
-    // 4. Goal & Resource-Reactive Events
     if (currentGoalName == "Expanding") {
         pool.push_back({
             true,
@@ -105,7 +100,6 @@ LifeEventResult LifeEventSystem::TryGenerateEvent(
             });
     }
 
-    // 5. Hunger / Scarcity Crisis Event
     if (food <= population / 2) {
         pool.push_back({
             true,
@@ -115,7 +109,6 @@ LifeEventResult LifeEventSystem::TryGenerateEvent(
             });
     }
 
-    // 6. General Lived-Experience Fallback Events
     pool.push_back({
         true,
         "A disagreement broke out between members of the " + factionName +
