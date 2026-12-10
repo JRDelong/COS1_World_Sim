@@ -12,10 +12,12 @@ namespace ConsoleUI {
 
     void PrintHeader(const std::string& title);
     void PrintDivider();
+    void PrintWrapped(const std::string& text, int indent = 2, int maxWidth = 0);
     void PauseWithMessage(const std::string& message = "");
 
     bool TryParseChoice(const std::string& input, int& outChoice);
     bool TryParseChoice(const std::string& input, int minVal, int maxVal, int& outChoice);
 }
+
 
 

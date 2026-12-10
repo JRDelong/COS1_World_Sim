@@ -105,7 +105,7 @@ namespace {
 
 }
 
-namespace GenesisUI {
+namespace StoreUI {
 
     void HandleStoreMenu(Store& store, Overseer& overseer, Sim& sim) {
         while (true) {

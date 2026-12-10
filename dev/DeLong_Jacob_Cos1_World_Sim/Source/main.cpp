@@ -16,28 +16,68 @@ int main() {
     ProfileManager profileManager;
     Profile activeProfile;
     GameSettings settings;
-    bool hasActiveProfile = false;
+
     bool appRunning = true;
+    bool inSingleplayer = false;
+    bool hasActiveProfile = false;
 
     while (appRunning) {
-        while (!hasActiveProfile && appRunning) {
+        while (!inSingleplayer && appRunning) {
+            ConsoleUI::ClearScreen();
+            ConsoleUI::PrintHeader("WORLD KEEPER - MAIN MENU");
+            std::cout << "  [1] Singleplayer\n";
+            std::cout << "  [2] Multiplayer (Coming Soon)\n";
+            std::cout << "  [0] Exit Application\n\n";
+            std::cout << "  Select an option: ";
+
+            std::string input;
+            std::getline(std::cin, input);
+
+            int choice = -1;
+            if (!ConsoleUI::TryParseChoice(input, choice)) {
+                ConsoleUI::PauseWithMessage("Invalid input. Please enter a number.");
+                continue;
+            }
+
+            switch (choice) {
+            case 1: {
+                inSingleplayer = true;
+                break;
+            }
+            case 2: {
+                ConsoleUI::PauseWithMessage("Multiplayer is not yet available.");
+                break;
+            }
+            case 0: {
+                appRunning = false;
+                std::cout << "\n  Shutting down...\n";
+                break;
+            }
+            default: {
+                ConsoleUI::PauseWithMessage("Invalid selection.");
+                break;
+            }
+            }
+        }
+        while (inSingleplayer && !hasActiveProfile && appRunning) {
             if (!ProfileUI::HandleProfileSelectionMenu(profileManager, activeProfile, hasActiveProfile)) {
                 if (!hasActiveProfile) {
-                    appRunning = false;
+                    inSingleplayer = false;
                 }
             }
         }
-        while (hasActiveProfile && appRunning) {
+        while (inSingleplayer && hasActiveProfile && appRunning) {
             ConsoleUI::ClearScreen();
-            ConsoleUI::PrintHeader("WORLD SIMULATION - MAIN MENU");
-            std::cout << "  Active Overseer : " << activeProfile.profileName << "\n";
-            std::cout << "  Chapter         : " << activeProfile.chapter << "\n";
-            std::cout << "  Achievements    : " << activeProfile.unlockedAchievements.size() << "\n";
+            ConsoleUI::PrintHeader("SINGLEPLAYER - OVERSEER HUB");
+            std::cout << "  Active Overseer     : " << activeProfile.profileName << "\n";
+            std::cout << "  Chapter             : " << activeProfile.chapter << "\n";
+            std::cout << "  Lifetime Milestones : " << activeProfile.unlockedAchievements.size() << "\n";
             ConsoleUI::PrintDivider();
             std::cout << "  [1] Start New World (New Game)\n";
-            std::cout << "  [2] Continue Profile Session (Load Game)\n";
-            std::cout << "  [3] View Profile Achievements\n";
+            std::cout << "  [2] Load Saved World (Load Game)\n";
+            std::cout << "  [3] View New Game Achievements\n";
             std::cout << "  [4] Switch Profile (Save & Log Out)\n";
+            std::cout << "  [5] Return to Main Menu\n";
             std::cout << "  [0] Save & Exit Application\n\n";
             std::cout << "  Select an option: ";
 
@@ -58,7 +98,7 @@ int main() {
                 Sim simulation(&profileManager);
                 simulation.SetActiveProfile(&activeProfile);
 
-                Overseer overseer{};
+                Overseer overseer(1000);
                 Store store;
 
                 if (StoreUI::RunGenesisBiomes(simulation, overseer, store) &&
@@ -74,7 +114,7 @@ int main() {
                 Sim simulation(&profileManager);
                 simulation.SetActiveProfile(&activeProfile);
 
-                Overseer overseer{};
+                Overseer overseer(1000);
                 Store store;
 
                 if (StoreUI::RunGenesisBiomes(simulation, overseer, store) &&
@@ -88,15 +128,35 @@ int main() {
             }
             case 3: {
                 ConsoleUI::ClearScreen();
-                ConsoleUI::PrintHeader("UNLOCKED ACHIEVEMENTS");
-                if (activeProfile.unlockedAchievements.empty()) {
-                    std::cout << "  No achievements unlocked yet.\n";
+                ConsoleUI::PrintHeader("NEW GAME ACHIEVEMENTS (ALL START LOCKED)");
+
+                AchievementTracker newGameTracker;
+                const auto& allAchievements = newGameTracker.GetAll();
+
+                ConsoleUI::PrintWrapped("Note: All achievements reset to [LOCKED] at the start of a new game so you can earn their OP rewards again.", 2);
+                ConsoleUI::PrintDivider();
+
+                if (allAchievements.empty()) {
+                    ConsoleUI::PrintWrapped("No achievements defined.", 2);
                 }
                 else {
-                    for (const auto& ach : activeProfile.unlockedAchievements) {
-                        std::cout << "  * " << ach << "\n";
+                    for (const auto& item : allAchievements) {
+                        bool earnedOnProfile = false;
+                        for (const auto& recorded : activeProfile.unlockedAchievements) {
+                            if (recorded == item.id || recorded == item.title) {
+                                earnedOnProfile = true;
+                                break;
+                            }
+                        }
+
+                        std::string headerLine = "[LOCKED] " + item.title
+                            + " (+" + std::to_string(item.rewardPoints) + " OP)"
+                            + (earnedOnProfile ? " [Profile Record: Unlocked Previously]" : "");
+                        ConsoleUI::PrintWrapped(headerLine, 2);
+                        ConsoleUI::PrintWrapped(item.description, 11);
                     }
                 }
+
                 ConsoleUI::PauseWithMessage();
                 break;
             }
@@ -105,6 +165,14 @@ int main() {
                 activeProfile = Profile{};
                 hasActiveProfile = false;
                 ConsoleUI::PauseWithMessage("Profile saved. Returning to profile selection...");
+                break;
+            }
+            case 5: {
+                profileManager.SaveProfile(activeProfile);
+                activeProfile = Profile{};
+                hasActiveProfile = false;
+                inSingleplayer = false;
+                ConsoleUI::PauseWithMessage("Profile saved. Returning to Main Menu...");
                 break;
             }
             case 0: {
@@ -122,6 +190,9 @@ int main() {
     }
     return 0;
 }
+
+
+
 
 
 

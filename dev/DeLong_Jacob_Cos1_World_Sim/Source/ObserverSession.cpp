@@ -1,6 +1,8 @@
 #include "ObserverSession.h"
 #include "ConsoleUI.h"
 #include "StoreUI.h"
+#include "SimTypes.h"
+#include "WorldData.h"
 #include <iostream>
 #include <string>
 #include <vector>
@@ -145,16 +147,18 @@ void ObserverSession::RenderHUD() const {
 
     int width = ConsoleUI::GetVisibleConsoleWidth();
     int height = ConsoleUI::GetVisibleConsoleHeight();
-    int dividerLen = (width > 80) ? 80 : (width > 10 ? width - 2 : 60);
+    int dividerLen = (width > 100) ? 100 : (width > 10 ? width - 1 : 60);
     std::string divider(dividerLen, '=');
     std::string subDivider(dividerLen, '-');
 
     std::cout << divider << "\n";
-    std::cout << "  WORLD SIMULATION - OBSERVER HUD | Tick: " << m_sim.GetCurrentTick()
-        << " | Points: " << m_overseer.GetPoints()
-        << " | Speed: " << (m_paused ? "PAUSED" : std::to_string(m_speedMultiplier) + "x") << "\n";
+    std::string headerStatus = "WORLD SIMULATION - OBSERVER HUD | Tick: " + std::to_string(m_sim.GetCurrentTick())
+        + " | OP: " + std::to_string(m_overseer.GetPoints())
+        + " | Speed: " + (m_paused ? "PAUSED" : std::to_string(m_speedMultiplier) + "x");
+    ConsoleUI::PrintWrapped(headerStatus, 2, dividerLen);
     std::cout << divider << "\n";
 
+    // Sectors
     std::cout << "  SECTORS:\n";
     const auto& sectors = m_sim.GetSectors();
     if (sectors.empty()) {
@@ -162,14 +166,18 @@ void ObserverSession::RenderHUD() const {
     }
     else {
         for (const auto& s : sectors) {
-            std::cout << "    [" << s.id << "] " << s.name
-                << " | Food: " << s.foodSupply
-                << " | Mat: " << s.materialSupply << "\n";
+            std::string sectorLine = "[" + std::to_string(s.id) + "] " + s.name
+                + " (" + WorldCatalog::BiomeToString(s.biome) + ")"
+                + " | Food: " + std::to_string(s.foodSupply)
+                + " | Mat: " + std::to_string(s.materialSupply)
+                + " | Owner: " + (s.ownerAgentId == -1 ? "Unclaimed" : std::to_string(s.ownerAgentId));
+            ConsoleUI::PrintWrapped(sectorLine, 4, dividerLen);
         }
     }
 
     std::cout << subDivider << "\n";
 
+    // Agents / Factions
     std::cout << "  FACTIONS:\n";
     const auto& agents = m_sim.GetAgents();
     if (agents.empty()) {
@@ -177,16 +185,20 @@ void ObserverSession::RenderHUD() const {
     }
     else {
         for (const auto& a : agents) {
-            std::cout << "    [" << a.id << "] " << a.name << " (" << a.species << ")"
-                << " | Pop: " << a.population
-                << " | Sector: " << a.homeSectorId
-                << " | Goal: " << Sim::GoalToString(a.currentGoal) << "\n";
+            std::string agentLine = "[" + std::to_string(a.id) + "] " + a.name + " (" + a.species + ")"
+                + " | Pop: " + std::to_string(a.population)
+                + " | Food: " + std::to_string(a.food)
+                + " | Mat: " + std::to_string(a.materials)
+                + " | Sector: " + std::to_string(a.homeSectorId)
+                + " | Goal: " + Sim::GoalToString(a.currentGoal);
+            ConsoleUI::PrintWrapped(agentLine, 4, dividerLen);
         }
     }
 
     std::cout << subDivider << "\n";
 
-    int usedLines = 12 + static_cast<int>(sectors.size()) + static_cast<int>(agents.size());
+    // Chronicle / Event Log scaled to remaining console height
+    int usedLines = 13 + static_cast<int>(sectors.size()) + static_cast<int>(agents.size());
     int chronicleBudget = height - usedLines;
     if (chronicleBudget < 3) {
         chronicleBudget = 3;
@@ -202,12 +214,13 @@ void ObserverSession::RenderHUD() const {
     }
     else {
         for (const auto& ev : events) {
-            std::cout << "    " << Sim::CategoryTag(ev.category) << " " << ev.message << "\n";
+            std::string eventLine = "[T" + std::to_string(ev.tick) + "] " + Sim::CategoryTag(ev.category) + " " + ev.message;
+            ConsoleUI::PrintWrapped(eventLine, 4, dividerLen);
         }
     }
 
     std::cout << divider << "\n";
-    std::cout << "  [Space/P] Pause  [1/2/3] Speed  [N] Next Tick  [G] Guidance  [S] Store  [A] Achievements  [V] Save  [Q] Exit\n";
+    ConsoleUI::PrintWrapped("[Space/P] Pause  [1/2/3] Speed  [N] Next Tick  [G] Guidance  [S] Store  [A] Achievements  [V] Save  [Q] Exit", 2, dividerLen);
 }
 
 void ObserverSession::HandleDivineGuidanceInput() {
@@ -216,14 +229,15 @@ void ObserverSession::HandleDivineGuidanceInput() {
 
     const auto& agents = m_sim.GetAgents();
     if (agents.empty()) {
-        std::cout << "  No active factions available to guide.\n";
+        ConsoleUI::PrintWrapped("No active factions available to guide.", 2);
         ConsoleUI::PauseForEnter();
         return;
     }
 
     for (size_t i = 0; i < agents.size(); ++i) {
-        std::cout << "  [" << (i + 1) << "] " << agents[i].name
-            << " (Current Goal: " << Sim::GoalToString(agents[i].currentGoal) << ")\n";
+        std::string factionLine = "[" + std::to_string(i + 1) + "] " + agents[i].name
+            + " (Current Goal: " + Sim::GoalToString(agents[i].currentGoal) + ")";
+        ConsoleUI::PrintWrapped(factionLine, 2);
     }
     std::cout << "  [0] Cancel\n\n";
     std::cout << "  Select a faction: ";
@@ -239,17 +253,18 @@ void ObserverSession::HandleDivineGuidanceInput() {
     int targetAgentId = agents[factionChoice - 1].id;
 
     std::cout << "\n  Select New Goal:\n";
-    std::cout << "  [1] Gather Food\n";
-    std::cout << "  [2] Gather Materials\n";
+    std::cout << "  [1] Forage\n";
+    std::cout << "  [2] Farm\n";
     std::cout << "  [3] Expand\n";
     std::cout << "  [4] Trade\n";
-    std::cout << "  [5] Raid\n";
+    std::cout << "  [5] Fortify\n";
+    std::cout << "  [6] Raid\n";
     std::cout << "  [0] Cancel\n\n";
     std::cout << "  Choice: ";
 
     std::getline(std::cin, input);
     int goalChoice = -1;
-    if (!ConsoleUI::TryParseChoice(input, 0, 5, goalChoice) || goalChoice == 0) {
+    if (!ConsoleUI::TryParseChoice(input, 0, 6, goalChoice) || goalChoice == 0) {
         return;
     }
 
@@ -264,19 +279,32 @@ void ObserverSession::HandleDivineGuidanceInput() {
 
 void ObserverSession::RenderAchievementsScreen() const {
     ConsoleUI::ClearConsole();
-    ConsoleUI::PrintHeader("PROFILE ACHIEVEMENTS");
+    ConsoleUI::PrintHeader("NEW GAME ACHIEVEMENTS");
 
+    const auto& tracker = m_sim.GetAchievements();
     Profile* activeProfile = m_sim.GetActiveProfile();
-    if (!activeProfile) {
-        std::cout << "  No active profile attached.\n";
-    }
-    else if (activeProfile->unlockedAchievements.empty()) {
-        std::cout << "  No achievements unlocked yet.\n";
-    }
-    else {
-        for (const auto& ach : activeProfile->unlockedAchievements) {
-            std::cout << "  * " << ach << "\n";
+
+    std::string summaryLine = "Current World Unlocked: " + std::to_string(tracker.GetUnlockedCount())
+        + " / " + std::to_string(tracker.GetTotalCount());
+    ConsoleUI::PrintWrapped(summaryLine, 2);
+    ConsoleUI::PrintDivider();
+
+    for (const auto& item : tracker.GetAll()) {
+        bool earnedOnProfile = false;
+        if (activeProfile) {
+            for (const auto& recorded : activeProfile->unlockedAchievements) {
+                if (recorded == item.id || recorded == item.title) {
+                    earnedOnProfile = true;
+                    break;
+                }
+            }
         }
+
+        std::string statusLine = std::string(item.unlocked ? "[UNLOCKED] " : "[LOCKED]   ")
+            + item.title + " (+" + std::to_string(item.rewardPoints) + " OP)"
+            + (earnedOnProfile ? " [Profile Record]" : "");
+        ConsoleUI::PrintWrapped(statusLine, 2);
+        ConsoleUI::PrintWrapped(item.description, 13);
     }
     ConsoleUI::PauseForEnter("\n  Press Enter to return to Observer HUD...");
 }
