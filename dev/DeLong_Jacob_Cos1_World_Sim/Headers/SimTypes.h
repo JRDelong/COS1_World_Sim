@@ -21,6 +21,13 @@ enum class EventCategory {
     Achievement
 };
 
+enum class PersonalityArchetype {
+    Standard,
+    Condescending, 
+    Belligerent,   
+    Chaotic      
+};
+
 struct Sector {
     int id = 0;
     std::string name;
@@ -35,12 +42,17 @@ struct Agent {
     std::string name;
     std::string species;
     BiomeType preferredBiome = BiomeType::Plains;
+    PersonalityArchetype personality = PersonalityArchetype::Standard;
 
     int population = 20;
     int food = 40;
     int materials = 20;
     int aggression = 30;
     int adaptability = 50;
+
+    int boozeSupply = 10;      
+    int grudgeCount = 0;       
+    int catastropheChance = 5;  
 
     int homeSectorId = -1;
     int targetSectorId = -1;
@@ -80,3 +92,4 @@ struct SimEvent {
     EventCategory category = EventCategory::Civilization;
     std::string message;
 };
+

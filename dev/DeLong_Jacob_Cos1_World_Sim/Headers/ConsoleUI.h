@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include "SimTypes.h"
 
 namespace ConsoleUI {
     void ClearConsole();
@@ -14,6 +15,8 @@ namespace ConsoleUI {
     void PrintDivider();
     void PrintWrapped(const std::string& text, int indent = 2, int maxWidth = 0);
     void PauseWithMessage(const std::string& message = "");
+
+    std::string FormatAgentLabel(const Agent& agent);
 
     bool TryParseChoice(const std::string& input, int& outChoice);
     bool TryParseChoice(const std::string& input, int minVal, int maxVal, int& outChoice);

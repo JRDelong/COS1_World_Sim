@@ -177,7 +177,6 @@ void ObserverSession::RenderHUD() const {
 
     std::cout << subDivider << "\n";
 
-    // Agents / Factions
     std::cout << "  FACTIONS:\n";
     const auto& agents = m_sim.GetAgents();
     if (agents.empty()) {
@@ -185,7 +184,7 @@ void ObserverSession::RenderHUD() const {
     }
     else {
         for (const auto& a : agents) {
-            std::string agentLine = "[" + std::to_string(a.id) + "] " + a.name + " (" + a.species + ")"
+            std::string agentLine = "[" + std::to_string(a.id) + "] " + ConsoleUI::FormatAgentLabel(a)
                 + " | Pop: " + std::to_string(a.population)
                 + " | Food: " + std::to_string(a.food)
                 + " | Mat: " + std::to_string(a.materials)
@@ -197,7 +196,6 @@ void ObserverSession::RenderHUD() const {
 
     std::cout << subDivider << "\n";
 
-    // Chronicle / Event Log scaled to remaining console height
     int usedLines = 13 + static_cast<int>(sectors.size()) + static_cast<int>(agents.size());
     int chronicleBudget = height - usedLines;
     if (chronicleBudget < 3) {
@@ -235,7 +233,7 @@ void ObserverSession::HandleDivineGuidanceInput() {
     }
 
     for (size_t i = 0; i < agents.size(); ++i) {
-        std::string factionLine = "[" + std::to_string(i + 1) + "] " + agents[i].name
+        std::string factionLine = "[" + std::to_string(i + 1) + "] " + ConsoleUI::FormatAgentLabel(agents[i])
             + " (Current Goal: " + Sim::GoalToString(agents[i].currentGoal) + ")";
         ConsoleUI::PrintWrapped(factionLine, 2);
     }
@@ -308,3 +306,4 @@ void ObserverSession::RenderAchievementsScreen() const {
     }
     ConsoleUI::PauseForEnter("\n  Press Enter to return to Observer HUD...");
 }
+

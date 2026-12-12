@@ -26,6 +26,7 @@
     <ClInclude Include="Headers\LifeEventSystem.h" />
     <ClInclude Include="Headers\MainMenu.h" />
     <ClInclude Include="Headers\ObserverSession.h" />
+    <ClInclude Include="Headers\PersonalitySystem.h" />
     <ClInclude Include="Headers\Profile.h" />
     <ClInclude Include="Headers\ProfileManager.h" />
     <ClInclude Include="Headers\ProfileUI.h" />
@@ -45,6 +46,7 @@
     <ClCompile Include="Source\main.cpp" />
     <ClCompile Include="Source\MainMenu.cpp" />
     <ClCompile Include="Source\ObserverSession.cpp" />
+    <ClCompile Include="Source\PersonalitySystem.cpp" />
     <ClCompile Include="Source\ProfileManager.cpp" />
     <ClCompile Include="Source\ProfileUI.cpp" />
     <ClCompile Include="Source\Sim.cpp" />

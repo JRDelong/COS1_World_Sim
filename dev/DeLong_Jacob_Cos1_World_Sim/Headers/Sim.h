@@ -26,6 +26,13 @@ namespace DiplomacySystem {
     void ProcessInterFactionReactions(Sim& sim);
 }
 
+namespace PersonalitySystem {
+    void OnExpand(Sim& sim, Agent& agent, Sector& target);
+    void OnTrade(Sim& sim, Agent& agent, Agent& partner, int tradeBonus);
+    void OnFortify(Sim& sim, Agent& agent);
+    void ProcessTickUpkeep(Sim& sim, Agent& agent);
+}
+
 
 class Sim {
 public:
@@ -83,6 +90,10 @@ private:
     friend void AgentAI::UpdatePopulationAndTraits(Sim& sim, Agent& agent);
     friend void CombatSystem::ResolveRaid(Sim& sim, Agent& attacker, Sector& target);
     friend void DiplomacySystem::ProcessInterFactionReactions(Sim& sim);
+    friend void PersonalitySystem::OnExpand(Sim& sim, Agent& agent, Sector& target);
+    friend void PersonalitySystem::OnTrade(Sim& sim, Agent& agent, Agent& partner, int tradeBonus);
+    friend void PersonalitySystem::OnFortify(Sim& sim, Agent& agent);
+    friend void PersonalitySystem::ProcessTickUpkeep(Sim& sim, Agent& agent);
 
     int currentTick;
     int totalExpansions;
@@ -114,6 +125,7 @@ private:
 
     void LogEvent(EventCategory category, const std::string& text);
 };
+
 
 
 

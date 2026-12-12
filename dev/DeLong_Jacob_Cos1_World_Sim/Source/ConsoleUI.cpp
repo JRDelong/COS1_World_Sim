@@ -2,6 +2,7 @@
 #include <iostream>
 #include <cstdlib>
 #include <windows.h>
+#include "PersonalitySystem.h"
 
 namespace ConsoleUI {
 
@@ -156,7 +157,20 @@ namespace ConsoleUI {
         outChoice = parsed;
         return true;
     }
+    std::string FormatAgentLabel(const Agent& agent) {
+        std::string label = agent.name + " (" + agent.species + ")";
+        std::string moodTag = PersonalitySystem::GetStatusTag(agent);
+        if (!moodTag.empty()) {
+            label += " " + moodTag;
+        }
+        if (agent.grudgeCount > 0) {
+            label += " [Grudges: " + std::to_string(agent.grudgeCount) + "]";
+        }
+        return label;
+    }
+
 }
+
 
 
 
