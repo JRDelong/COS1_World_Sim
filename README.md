@@ -38,4 +38,16 @@ Refactoring files to make them easier to manage. created new classes for AgentAI
 
 ### Week 4
 
-My final stand up...
+OK so Week 4 has some more or less different kinds of challenges. Primarily. I need to figure out how to properly keep my documentation in order and remember to actually do them. Yes that sounds like an easy task but the thing is....I forget things. I don't mean walk into the kitchen and forget why I went in there. Though that does happen too. No. I mean I have already forgotten what I learned in this class and what I have been making. Joy. So how can I fix this? Well. Notes. Lots of notes. And rereading every line of code I already have. Joy of Joys. So what do I have so far?
+
+🛠️ Project Progress:
+After refactoring I have split my classes into many more systems. My 4 classes been sheered down to 
+Simtypes, SimUtils, AgentAI, CombatSystem, ConsoleUI, DiplomacySystem, LifeEventSystem, MainMenu, ObserverSession, PersonalitySystem, Profile, ProfileManager, ProfileUI, Sim, Store, StoreUI, and WorldData. So lots more than 4. 
+
+🌱 Reflection and Growth:
+I learned that doing too much in one area could cause another area to suffer. I at first wanted everything in its own class and to me that was defined as EVERYTHING  Simulation related went into my SIM class. As you would expect, as the functions grew that became not only unrealistic but a nightmare to work with as well.
+
+I have Learned to slowly pair down my code to the classes, and changed my mindset from everything into a single class, to instead the mindset of "It takes as much as it takes." meaning if I make new functions, they should have their own class so if anything goes wrong I can check each small file instead of one massive file.
+
+🌍 Something to Explore.
+This week I am not so much exploring as much as I am making sure my code is as clean as I need it to be to not only function, but also be more easily maintained. I will be working on documentation as well to make sure project design can be followed.
