@@ -1,9 +1,36 @@
 #include "Sim.h"
 #include "SimUtils.h"
 #include "WorldData.h"
-#include <algorithm>
 #include "AgentAI.h"
 #include "DiplomacySystem.h"
+#include "PersonalitySystem.h"
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+namespace {
+    std::string BuildWorldSavePath(const Profile* profile) {
+        if (!profile || profile->profileName.empty()) {
+            return "";
+        }
+        std::filesystem::path saveDir("Saves");
+        if (!std::filesystem::exists(saveDir)) {
+            std::filesystem::create_directories(saveDir);
+        }
+        return (saveDir / (profile->profileName + ".wld")).string();
+    }
+
+    std::string SanitizePipe(const std::string& text) {
+        std::string clean = text;
+        for (std::size_t i = 0; i < clean.size(); ++i) {
+            if (clean[i] == '|' || clean[i] == '\n' || clean[i] == '\r') {
+                clean[i] = ' ';
+            }
+        }
+        return clean;
+    }
+}
 
 Sim::Sim()
     : currentTick(0),
@@ -201,6 +228,7 @@ void Sim::AddAgent(const std::string& name,
     newAgent.name = name;
     newAgent.species = species;
     newAgent.preferredBiome = preferredBiome;
+    newAgent.personality = PersonalitySystem::ResolveArchetype(newAgent);
     newAgent.population = 20;
     newAgent.food = 40;
     newAgent.materials = 20;
@@ -214,6 +242,10 @@ void Sim::AddAgent(const std::string& name,
     newAgent.bonusSummary = bonusSummary;
     newAgent.currentGoal = AgentGoal::Forage;
     newAgent.targetSectorId = startSectorId;
+
+    if (newAgent.personality == PersonalityArchetype::Chaotic) {
+        newAgent.catastropheChance = 20;
+    }
 
     sectors[static_cast<std::size_t>(startSectorId)].ownerAgentId = newAgent.id;
     agents.push_back(newAgent);
@@ -320,15 +352,12 @@ std::vector<SimEvent> Sim::GetRecentEvents(int maxCount) const {
     }
     return recent;
 }
-
 std::string Sim::GoalToString(AgentGoal goal) {
     return SimUtils::GoalToString(goal);
 }
-
 std::string Sim::CategoryTag(EventCategory cat) {
     return SimUtils::CategoryTag(cat);
 }
-
 void Sim::UpdateModifiers() {
     for (std::size_t i = 0; i < activeModifiers.size(); ) {
         if (!activeModifiers[i].isPermanent) {
@@ -342,11 +371,9 @@ void Sim::UpdateModifiers() {
         ++i;
     }
 }
-
 void Sim::UpdateResources() {
     int globalFoodMod = GetTotalFoodRegenMod();
     int globalMatMod = GetTotalMaterialRegenMod();
-
     for (std::size_t i = 0; i < sectors.size(); ++i) {
         int foodRegen = WorldCatalog::GetBaseFoodRegen(sectors[i].biome);
         int matRegen = WorldCatalog::GetBaseMaterialRegen(sectors[i].biome);
@@ -457,7 +484,167 @@ void Sim::CompleteMilestone(const std::string& flagName, int rewardPoints, Overs
 void Sim::SaveCurrentProgress() const {
     if (m_profileMgr && m_activeProfile) {
         m_profileMgr->SaveProfile(*m_activeProfile);
+        SaveWorldState(BuildWorldSavePath(m_activeProfile));
     }
+}
+bool Sim::HasSavedWorld() const {
+    std::string path = BuildWorldSavePath(m_activeProfile);
+    return !path.empty() && std::filesystem::exists(path);
+}
+bool Sim::SaveWorldState(const std::string& filePath) const {
+    if (filePath.empty()) {
+        return false;
+    }
+    std::ofstream out(filePath);
+    if (!out.is_open()) {
+        return false;
+    }
+    out << "META|" << currentTick << "|" << totalExpansions << "|"
+        << totalTrades << "|" << totalRaids << "|" << totalAdaptations << "\n";
+    for (std::size_t i = 0; i < sectors.size(); ++i) {
+        const Sector& s = sectors[i];
+        out << "SECTOR|" << s.id << "|" << SanitizePipe(s.name) << "|"
+            << static_cast<int>(s.biome) << "|" << s.foodSupply << "|"
+            << s.materialSupply << "|" << s.ownerAgentId << "\n";
+    }
+    for (std::size_t i = 0; i < agents.size(); ++i) {
+        const Agent& a = agents[i];
+        out << "AGENT|" << a.id << "|" << SanitizePipe(a.name) << "|"
+            << SanitizePipe(a.species) << "|" << static_cast<int>(a.preferredBiome) << "|"
+            << static_cast<int>(a.personality) << "|" << a.population << "|"
+            << a.food << "|" << a.materials << "|" << a.aggression << "|"
+            << a.adaptability << "|" << a.boozeSupply << "|" << a.grudgeCount << "|"
+            << a.catastropheChance << "|" << a.homeSectorId << "|" << a.targetSectorId << "|"
+            << static_cast<int>(a.currentGoal) << "|" << a.foodBonus << "|"
+            << a.materialBonus << "|" << a.tradeBonus << "|" << a.combatBonus << "|"
+            << SanitizePipe(a.bonusSummary) << "|" << a.ticksSinceLastCrisis << "|"
+            << a.lastAttackerId << "|";
+        bool firstRel = true;
+        for (const auto& kv : a.relations) {
+            if (!firstRel) out << ",";
+            out << kv.first << ":" << kv.second;
+            firstRel = false;
+        }
+        out << "\n";
+    }
+    for (std::size_t i = 0; i < activeModifiers.size(); ++i) {
+        const WorldModifier& m = activeModifiers[i];
+        out << "MOD|" << SanitizePipe(m.id) << "|" << SanitizePipe(m.name) << "|"
+            << SanitizePipe(m.description) << "|" << (m.isPermanent ? 1 : 0) << "|"
+            << m.remainingTicks << "|" << m.foodRegenDelta << "|"
+            << m.materialRegenDelta << "|" << m.aggressionDriftDelta << "|"
+            << m.tradeBonusDelta << "|" << m.harmonyBonusDelta << "|" << m.costOP << "\n";
+    }
+    std::size_t startIdx = (eventLog.size() > 25) ? (eventLog.size() - 25) : 0;
+    for (std::size_t i = startIdx; i < eventLog.size(); ++i) {
+        const SimEvent& ev = eventLog[i];
+        out << "EVENT|" << ev.tick << "|" << static_cast<int>(ev.category) << "|"
+            << SanitizePipe(ev.message) << "\n";
+    }
+    return static_cast<bool>(out);
+}
+bool Sim::LoadWorldState(const std::string& filePath) {
+    std::ifstream in(filePath);
+    if (!in.is_open()) {
+        return false;
+    }
+    sectors.clear();
+    agents.clear();
+    activeModifiers.clear();
+    eventLog.clear();
+    std::string line;
+    while (std::getline(in, line)) {
+        if (line.empty()) continue;
+        std::vector<std::string> parts;
+        std::stringstream ss(line);
+        std::string token;
+        while (std::getline(ss, token, '|')) {
+            parts.push_back(token);
+        }
+        if (!line.empty() && line.back() == '|') {
+            parts.push_back("");
+        }
+        if (parts.empty()) continue;
+        if (parts[0] == "META" && parts.size() >= 6) {
+            currentTick = std::stoi(parts[1]);
+            totalExpansions = std::stoi(parts[2]);
+            totalTrades = std::stoi(parts[3]);
+            totalRaids = std::stoi(parts[4]);
+            totalAdaptations = std::stoi(parts[5]);
+        }
+        else if (parts[0] == "SECTOR" && parts.size() >= 7) {
+            Sector s;
+            s.id = std::stoi(parts[1]);
+            s.name = parts[2];
+            s.biome = static_cast<BiomeType>(std::stoi(parts[3]));
+            s.foodSupply = std::stoi(parts[4]);
+            s.materialSupply = std::stoi(parts[5]);
+            s.ownerAgentId = std::stoi(parts[6]);
+            sectors.push_back(s);
+        }
+        else if (parts[0] == "AGENT" && parts.size() >= 25) {
+            Agent a;
+            a.id = std::stoi(parts[1]);
+            a.name = parts[2];
+            a.species = parts[3];
+            a.preferredBiome = static_cast<BiomeType>(std::stoi(parts[4]));
+            a.personality = static_cast<PersonalityArchetype>(std::stoi(parts[5]));
+            a.population = std::stoi(parts[6]);
+            a.food = std::stoi(parts[7]);
+            a.materials = std::stoi(parts[8]);
+            a.aggression = std::stoi(parts[9]);
+            a.adaptability = std::stoi(parts[10]);
+            a.boozeSupply = std::stoi(parts[11]);
+            a.grudgeCount = std::stoi(parts[12]);
+            a.catastropheChance = std::stoi(parts[13]);
+            a.homeSectorId = std::stoi(parts[14]);
+            a.targetSectorId = std::stoi(parts[15]);
+            a.currentGoal = static_cast<AgentGoal>(std::stoi(parts[16]));
+            a.foodBonus = std::stoi(parts[17]);
+            a.materialBonus = std::stoi(parts[18]);
+            a.tradeBonus = std::stoi(parts[19]);
+            a.combatBonus = std::stoi(parts[20]);
+            a.bonusSummary = parts[21];
+            a.ticksSinceLastCrisis = std::stoi(parts[22]);
+            a.lastAttackerId = std::stoi(parts[23]);
+            if (!parts[24].empty()) {
+                std::stringstream relStream(parts[24]);
+                std::string relPair;
+                while (std::getline(relStream, relPair, ',')) {
+                    std::size_t colon = relPair.find(':');
+                    if (colon != std::string::npos) {
+                        int otherId = std::stoi(relPair.substr(0, colon));
+                        int score = std::stoi(relPair.substr(colon + 1));
+                        a.relations[otherId] = score;
+                    }
+                }
+            }
+            agents.push_back(a);
+        }
+        else if (parts[0] == "MOD" && parts.size() >= 12) {
+            WorldModifier m;
+            m.id = parts[1];
+            m.name = parts[2];
+            m.description = parts[3];
+            m.isPermanent = (parts[4] == "1");
+            m.remainingTicks = std::stoi(parts[5]);
+            m.foodRegenDelta = std::stoi(parts[6]);
+            m.materialRegenDelta = std::stoi(parts[7]);
+            m.aggressionDriftDelta = std::stoi(parts[8]);
+            m.tradeBonusDelta = std::stoi(parts[9]);
+            m.harmonyBonusDelta = std::stoi(parts[10]);
+            m.costOP = std::stoi(parts[11]);
+            activeModifiers.push_back(m);
+        }
+        else if (parts[0] == "EVENT" && parts.size() >= 4) {
+            SimEvent ev;
+            ev.tick = std::stoi(parts[1]);
+            ev.category = static_cast<EventCategory>(std::stoi(parts[2]));
+            ev.message = parts[3];
+            eventLog.push_back(ev);
+        }
+    }
+    return !sectors.empty() || !agents.empty();
 }
 
 
