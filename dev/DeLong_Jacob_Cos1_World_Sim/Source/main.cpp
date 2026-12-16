@@ -114,16 +114,18 @@ int main() {
                 Sim simulation(&profileManager);
                 simulation.SetActiveProfile(&activeProfile);
 
+                std::string worldFile = "Saves/" + activeProfile.profileName + ".wld";
+                if (!simulation.HasSavedWorld() || !simulation.LoadWorldState(worldFile)) {
+                    ConsoleUI::PauseWithMessage("No saved world found for " + activeProfile.profileName + ". Start a New World first!");
+                    break;
+                }
+
                 Overseer overseer(1000);
                 Store store;
 
-                if (StoreUI::RunGenesisBiomes(simulation, overseer, store) &&
-                    StoreUI::RunGenesisRaces(simulation, overseer, store)) {
-                    simulation.SaveCurrentProgress();
-
-                    ObserverSession session(simulation, overseer, store, settings);
-                    session.Run();
-                }
+                ConsoleUI::PauseWithMessage("World restored at Tick " + std::to_string(simulation.GetCurrentTick()) + "!");
+                ObserverSession session(simulation, overseer, store, settings);
+                session.Run();
                 break;
             }
             case 3: {
@@ -190,6 +192,8 @@ int main() {
     }
     return 0;
 }
+
+
 
 
 

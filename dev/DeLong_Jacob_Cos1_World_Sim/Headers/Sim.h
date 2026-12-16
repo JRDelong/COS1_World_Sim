@@ -77,6 +77,10 @@ public:
 
     void CompleteMilestone(const std::string& flagName, int rewardPoints, Overseer* overseer = nullptr);
     void SaveCurrentProgress() const;
+    bool SaveWorldState(const std::string& filePath) const;
+    bool LoadWorldState(const std::string& filePath);
+    bool HasSavedWorld() const;
+
 
     static std::string GoalToString(AgentGoal goal);
     static std::string CategoryTag(EventCategory cat);
