@@ -1,149 +1,159 @@
 #include "ConsoleUI.h"
-#include <iostream>
+#include <cctype>
 #include <cstdlib>
+#include <exception>
+#include <iostream>
+#include <sstream>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
-#include "PersonalitySystem.h"
+#endif
 
 namespace ConsoleUI {
 
     void ClearConsole() {
-        system("cls");
+#ifdef _WIN32
+        std::system("cls");
+#else
+        std::system("clear");
+#endif
     }
 
     void ClearScreen() {
-        system("cls");
+        ClearConsole();
     }
 
     void SetCursorVisible(bool visible) {
-        HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
-        CONSOLE_CURSOR_INFO cursorInfo;
-        if (GetConsoleCursorInfo(out, &cursorInfo)) {
-            cursorInfo.bVisible = visible ? TRUE : FALSE;
-            SetConsoleCursorInfo(out, &cursorInfo);
+#ifdef _WIN32
+        HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+        if (hOut != INVALID_HANDLE_VALUE) {
+            CONSOLE_CURSOR_INFO cursorInfo;
+            if (GetConsoleCursorInfo(hOut, &cursorInfo)) {
+                cursorInfo.bVisible = visible ? TRUE : FALSE;
+                SetConsoleCursorInfo(hOut, &cursorInfo);
+            }
         }
-    }
-
-    void PauseForEnter(const std::string& prompt) {
-        std::cout << prompt;
-        std::string dummy;
-        std::getline(std::cin, dummy);
+#else
+        std::cout << (visible ? "\033[?25h" : "\033[?25l");
+#endif
     }
 
     int GetVisibleConsoleWidth() {
+#ifdef _WIN32
         CONSOLE_SCREEN_BUFFER_INFO csbi;
         if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi)) {
             int width = csbi.srWindow.Right - csbi.srWindow.Left + 1;
-            return width > 20 ? width : 80;
+            if (width > 20) {
+                return width;
+            }
         }
+#endif
         return 80;
     }
 
     int GetVisibleConsoleHeight() {
+#ifdef _WIN32
         CONSOLE_SCREEN_BUFFER_INFO csbi;
         if (GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi)) {
             int height = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
-            return height > 10 ? height : 25;
+            if (height > 10) {
+                return height;
+            }
         }
+#endif
         return 25;
     }
 
     void PrintHeader(const std::string& title) {
-        int width = GetVisibleConsoleWidth();
-        int barLen = (width > 80) ? 80 : (width - 1);
-        if (barLen < 20) barLen = 20;
-
-        std::string bar(barLen, '=');
-        std::cout << bar << "\n";
-        PrintWrapped(title, 2, barLen);
-        std::cout << bar << "\n";
+        std::cout << "=================================================================\n";
+        std::cout << "  " << title << "\n";
+        std::cout << "=================================================================\n\n";
     }
 
     void PrintDivider() {
-        int width = GetVisibleConsoleWidth();
-        int barLen = (width > 80) ? 80 : (width - 1);
-        if (barLen < 20) barLen = 20;
-
-        std::cout << std::string(barLen, '-') << "\n";
+        std::cout << "-----------------------------------------------------------------\n";
     }
 
     void PrintWrapped(const std::string& text, int indent, int maxWidth) {
-        int consoleWidth = GetVisibleConsoleWidth();
-        int limit = (maxWidth > 0 && maxWidth < consoleWidth) ? maxWidth : (consoleWidth - 1);
-        if (limit <= indent + 10) {
-            limit = indent + 10;
+        int effectiveWidth = maxWidth > 0 ? maxWidth : (GetVisibleConsoleWidth() - 2);
+        if (effectiveWidth <= indent + 10) {
+            effectiveWidth = 78;
         }
 
-        int usableWidth = limit - indent;
-        std::string pad(indent > 0 ? indent : 0, ' ');
+        std::string pad(static_cast<std::size_t>(indent > 0 ? indent : 0), ' ');
+        std::istringstream words(text);
+        std::string word;
+        std::string currentLine = pad;
 
-        size_t start = 0;
-        while (start < text.size()) {
-            // Respect explicit newlines first
-            size_t newlinePos = text.find('\n', start);
-            size_t segmentEnd = (newlinePos != std::string::npos) ? newlinePos : text.size();
-
-            size_t pos = start;
-            while (pos < segmentEnd) {
-                size_t remaining = segmentEnd - pos;
-                if (static_cast<int>(remaining) <= usableWidth) {
-                    std::cout << pad << text.substr(pos, remaining) << "\n";
-                    pos = segmentEnd;
-                }
-                else {
-                    size_t breakPos = text.rfind(' ', pos + usableWidth);
-                    if (breakPos == std::string::npos || breakPos <= pos) {
-                        // Word is longer than usableWidth; hard-break cleanly
-                        std::cout << pad << text.substr(pos, usableWidth) << "\n";
-                        pos += usableWidth;
-                    }
-                    else {
-                        std::cout << pad << text.substr(pos, breakPos - pos) << "\n";
-                        pos = breakPos + 1; // Skip the space
-                    }
-                }
-            }
-
-            if (newlinePos != std::string::npos) {
-                if (newlinePos == start) {
-                    std::cout << "\n";
-                }
-                start = newlinePos + 1;
+        while (words >> word) {
+            if (currentLine.size() > pad.size() &&
+                currentLine.size() + 1 + word.size() > static_cast<std::size_t>(effectiveWidth)) {
+                std::cout << currentLine << "\n";
+                currentLine = pad + word;
             }
             else {
-                break;
+                if (currentLine.size() > pad.size()) {
+                    currentLine += " ";
+                }
+                currentLine += word;
             }
         }
+
+        if (currentLine.size() > pad.size() || text.empty()) {
+            std::cout << currentLine << "\n";
+        }
+    }
+
+    void PauseForEnter(const std::string& prompt) {
+        std::cout << "\n" << prompt;
+        std::string dummy;
+        std::getline(std::cin, dummy);
     }
 
     void PauseWithMessage(const std::string& message) {
         if (!message.empty()) {
-            std::cout << "\n";
-            PrintWrapped(message, 2);
+            std::cout << "\n  >> " << message << "\n";
         }
-        PauseForEnter("  Press Enter to continue...");
+        PauseForEnter();
+    }
+
+    std::string FormatAgentLabel(const Agent& agent) {
+        return agent.name + " (" + agent.species + ")";
     }
 
     bool TryParseChoice(const std::string& input, int& outChoice) {
-        if (input.empty()) {
+        std::size_t start = 0;
+        while (start < input.size() && std::isspace(static_cast<unsigned char>(input[start]))) {
+            ++start;
+        }
+        std::size_t end = input.size();
+        while (end > start && std::isspace(static_cast<unsigned char>(input[end - 1]))) {
+            --end;
+        }
+
+        std::string trimmed = input.substr(start, end - start);
+        if (trimmed.empty()) {
             return false;
         }
 
-        size_t idx = 0;
-        if (input[0] == '-' || input[0] == '+') {
-            idx = 1;
-        }
-        if (idx >= input.size()) {
-            return false;
-        }
-
-        for (; idx < input.size(); ++idx) {
-            if (input[idx] < '0' || input[idx] > '9') {
+        try {
+            std::size_t processedChars = 0;
+            int parsed = std::stoi(trimmed, &processedChars);
+            if (processedChars != trimmed.size()) {
                 return false;
             }
+            outChoice = parsed;
+            return true;
         }
-
-        outChoice = std::stoi(input);
-        return true;
+        catch (const std::invalid_argument&) {
+            return false;
+        }
+        catch (const std::out_of_range&) {
+            return false;
+        }
     }
 
     bool TryParseChoice(const std::string& input, int minVal, int maxVal, int& outChoice) {
@@ -157,19 +167,10 @@ namespace ConsoleUI {
         outChoice = parsed;
         return true;
     }
-    std::string FormatAgentLabel(const Agent& agent) {
-        std::string label = agent.name + " (" + agent.species + ")";
-        std::string moodTag = PersonalitySystem::GetStatusTag(agent);
-        if (!moodTag.empty()) {
-            label += " " + moodTag;
-        }
-        if (agent.grudgeCount > 0) {
-            label += " [Grudges: " + std::to_string(agent.grudgeCount) + "]";
-        }
-        return label;
-    }
 
 }
+
+
 
 
 

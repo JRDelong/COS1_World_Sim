@@ -1,309 +1,259 @@
 #include "ObserverSession.h"
 #include "ConsoleUI.h"
 #include "StoreUI.h"
-#include "SimTypes.h"
-#include "WorldData.h"
 #include <iostream>
 #include <string>
 #include <vector>
-#include <conio.h>
-#include <windows.h>
 
 ObserverSession::ObserverSession(Sim& sim, Overseer& overseer, Store& store, const GameSettings& settings)
     : m_sim(sim),
     m_overseer(overseer),
     m_store(store),
     m_settings(settings),
-    m_running(true),
-    m_paused(false),
+    m_running(false),
+    m_paused(true),
     m_needsRedraw(true),
     m_speedMultiplier(1),
     m_previousFrame(std::chrono::steady_clock::now()),
-    m_accumulator(0.0) {
+    m_accumulator(std::chrono::duration<double>::zero()) {
 }
 
 void ObserverSession::Run() {
-    ConsoleUI::ClearConsole();
-    ConsoleUI::SetCursorVisible(false);
-
     m_running = true;
-    m_previousFrame = std::chrono::steady_clock::now();
-
-    const double baseTickInterval = 1.0;
+    m_needsRedraw = true;
 
     while (m_running) {
-        auto currentFrame = std::chrono::steady_clock::now();
-        std::chrono::duration<double> elapsed = currentFrame - m_previousFrame;
-        m_previousFrame = currentFrame;
-
-        ProcessInput();
-
-        if (!m_paused && m_running) {
-            m_accumulator += elapsed * static_cast<double>(m_speedMultiplier);
-            while (m_accumulator.count() >= baseTickInterval) {
-                m_sim.StepSingleTick(&m_overseer);
-                m_accumulator -= std::chrono::duration<double>(baseTickInterval);
-                m_needsRedraw = true;
-            }
-        }
-
-        if (m_needsRedraw && m_running) {
+        if (m_needsRedraw) {
             RenderHUD();
             m_needsRedraw = false;
         }
-
-        Sleep(30);
+        ProcessInput();
     }
-
-    m_sim.SaveCurrentProgress();
-    ConsoleUI::SetCursorVisible(true);
 }
 
 void ObserverSession::ProcessInput() {
-    if (!_kbhit()) {
-        return;
-    }
-
-    int ch = _getch();
-    if (ch == 0 || ch == 224) {
-        _getch();
-        return;
-    }
-
-    char key = static_cast<char>(toupper(ch));
-
-    switch (key) {
-    case ' ':
-    case 'P':
-        m_paused = !m_paused;
-        m_needsRedraw = true;
-        break;
-
-    case '1':
-        m_speedMultiplier = 1;
-        m_needsRedraw = true;
-        break;
-
-    case '2':
-        m_speedMultiplier = 2;
-        m_needsRedraw = true;
-        break;
-
-    case '3':
-        m_speedMultiplier = 4;
-        m_needsRedraw = true;
-        break;
-
-    case 'N':
-        m_sim.StepSingleTick(&m_overseer);
-        m_needsRedraw = true;
-        break;
-
-    case 'G':
-        ConsoleUI::SetCursorVisible(true);
-        HandleDivineGuidanceInput();
-        ConsoleUI::SetCursorVisible(false);
-        ConsoleUI::ClearConsole();
-        m_needsRedraw = true;
-        break;
-
-    case 'S':
-        ConsoleUI::SetCursorVisible(true);
-        StoreUI::HandleStoreMenu(m_store, m_overseer, m_sim);
-        ConsoleUI::SetCursorVisible(false);
-        ConsoleUI::ClearConsole();
-        m_needsRedraw = true;
-        break;
-
-    case 'A':
-        ConsoleUI::SetCursorVisible(true);
-        RenderAchievementsScreen();
-        ConsoleUI::SetCursorVisible(false);
-        ConsoleUI::ClearConsole();
-        m_needsRedraw = true;
-        break;
-
-    case 'V':
+    std::string input;
+    if (!std::getline(std::cin, input)) {
         m_sim.SaveCurrentProgress();
-        ConsoleUI::SetCursorVisible(true);
-        ConsoleUI::PauseWithMessage("Progress saved to active profile.");
-        ConsoleUI::SetCursorVisible(false);
-        ConsoleUI::ClearConsole();
-        m_needsRedraw = true;
-        break;
-
-    case 'Q':
-    case 27: // ESC
         m_running = false;
-        break;
+        return;
+    }
 
-    default:
-        break;
+    if (input == "q" || input == "Q") {
+        m_sim.SaveCurrentProgress();
+        m_running = false;
+        return;
+    }
+    else if (input.empty() || input == "t" || input == "T") {
+        m_sim.AdvanceTicks(1, &m_overseer);
+        m_needsRedraw = true;
+    }
+    else if (input == "f" || input == "F") {
+        int stepCount = m_settings.fastForwardStep > 0 ? m_settings.fastForwardStep : 10;
+        m_sim.AdvanceTicks(stepCount, &m_overseer);
+        m_needsRedraw = true;
+    }
+    else if (input == "c" || input == "C") {
+        std::cout << "\n  Enter custom number of ticks to advance (1 - 1000): ";
+        std::string tickInput;
+        if (std::getline(std::cin, tickInput)) {
+            int customTicks = 0;
+            if (ConsoleUI::TryParseChoice(tickInput, 1, 1000, customTicks)) {
+                m_sim.AdvanceTicks(customTicks, &m_overseer);
+            }
+            else {
+                ConsoleUI::PauseWithMessage("Invalid tick count. Enter a whole number between 1 and 1000.");
+            }
+        }
+        m_needsRedraw = true;
+    }
+    else if (input == "g" || input == "G") {
+        HandleDivineGuidanceInput();
+        m_needsRedraw = true;
+    }
+    else if (input == "s" || input == "S") {
+        StoreUI::HandleStoreMenu(m_store, m_overseer, m_sim);
+        m_needsRedraw = true;
+    }
+    else if (input == "a" || input == "A") {
+        RenderAchievementsScreen();
+        m_needsRedraw = true;
+    }
+    else if (input == "v" || input == "V") {
+        m_sim.SaveCurrentProgress();
+        ConsoleUI::PauseWithMessage("Profile and milestones saved.");
+        m_needsRedraw = true;
+    }
+    else {
+        ConsoleUI::PauseWithMessage("Unknown command. Use [Enter]/[T], [F], [C], [G], [S], [A], [V], or [Q].");
+        m_needsRedraw = true;
     }
 }
 
 void ObserverSession::RenderHUD() const {
     ConsoleUI::ClearConsole();
+    std::cout << "=================================================================\n";
+    std::cout << "  WORLD KEEPER - ACTIVE OBSERVATION\n";
+    std::cout << "  Tick: " << m_sim.GetCurrentTick()
+        << "  |  Overseer Points: " << m_overseer.GetPoints() << " OP"
+        << "  |  Sectors: " << m_sim.GetSectors().size()
+        << "  |  Races: " << m_sim.GetAgents().size() << "\n";
+    std::cout << "=================================================================\n\n";
 
-    int width = ConsoleUI::GetVisibleConsoleWidth();
-    int height = ConsoleUI::GetVisibleConsoleHeight();
-    int dividerLen = (width > 100) ? 100 : (width > 10 ? width - 1 : 60);
-    std::string divider(dividerLen, '=');
-    std::string subDivider(dividerLen, '-');
-
-    std::cout << divider << "\n";
-    std::string headerStatus = "WORLD SIMULATION - OBSERVER HUD | Tick: " + std::to_string(m_sim.GetCurrentTick())
-        + " | OP: " + std::to_string(m_overseer.GetPoints())
-        + " | Speed: " + (m_paused ? "PAUSED" : std::to_string(m_speedMultiplier) + "x");
-    ConsoleUI::PrintWrapped(headerStatus, 2, dividerLen);
-    std::cout << divider << "\n";
-
-    // Sectors
-    std::cout << "  SECTORS:\n";
-    const auto& sectors = m_sim.GetSectors();
+    std::cout << "  [WORLD SECTORS]\n";
+    const std::vector<Sector>& sectors = m_sim.GetSectors();
     if (sectors.empty()) {
-        std::cout << "    (None)\n";
+        std::cout << "    None manifested.\n";
     }
     else {
-        for (const auto& s : sectors) {
-            std::string sectorLine = "[" + std::to_string(s.id) + "] " + s.name
-                + " (" + WorldCatalog::BiomeToString(s.biome) + ")"
-                + " | Food: " + std::to_string(s.foodSupply)
-                + " | Mat: " + std::to_string(s.materialSupply)
-                + " | Owner: " + (s.ownerAgentId == -1 ? "Unclaimed" : std::to_string(s.ownerAgentId));
-            ConsoleUI::PrintWrapped(sectorLine, 4, dividerLen);
+        for (std::size_t i = 0; i < sectors.size(); ++i) {
+            std::cout << "    - " << sectors[i].name
+                << " (" << WorldCatalog::BiomeToString(sectors[i].biome) << ")"
+                << " | Food: " << sectors[i].foodSupply
+                << " | Materials: " << sectors[i].materialSupply << "\n";
         }
     }
+    std::cout << "\n";
 
-    std::cout << subDivider << "\n";
-
-    std::cout << "  FACTIONS:\n";
-    const auto& agents = m_sim.GetAgents();
+    std::cout << "  [SENTIENT CIVILIZATIONS]\n";
+    const std::vector<Agent>& agents = m_sim.GetAgents();
     if (agents.empty()) {
-        std::cout << "    (None)\n";
+        std::cout << "    None awakened.\n";
     }
     else {
-        for (const auto& a : agents) {
-            std::string agentLine = "[" + std::to_string(a.id) + "] " + ConsoleUI::FormatAgentLabel(a)
-                + " | Pop: " + std::to_string(a.population)
-                + " | Food: " + std::to_string(a.food)
-                + " | Mat: " + std::to_string(a.materials)
-                + " | Sector: " + std::to_string(a.homeSectorId)
-                + " | Goal: " + Sim::GoalToString(a.currentGoal);
-            ConsoleUI::PrintWrapped(agentLine, 4, dividerLen);
+        for (std::size_t i = 0; i < agents.size(); ++i) {
+            std::string homeName = "Unknown";
+            for (std::size_t s = 0; s < sectors.size(); ++s) {
+                if (sectors[s].id == agents[i].homeSectorId) {
+                    homeName = sectors[s].name;
+                    break;
+                }
+            }
+
+            std::cout << "    [" << (i + 1) << "] " << ConsoleUI::FormatAgentLabel(agents[i])
+                << " | Home: " << homeName
+                << " | Pop: " << agents[i].population
+                << " | Food: " << agents[i].food
+                << " | Mat: " << agents[i].materials
+                << " | Goal: " << Sim::GoalToString(agents[i].currentGoal) << "\n";
         }
     }
+    std::cout << "\n";
 
-    std::cout << subDivider << "\n";
-
-    int usedLines = 13 + static_cast<int>(sectors.size()) + static_cast<int>(agents.size());
-    int chronicleBudget = height - usedLines;
-    if (chronicleBudget < 3) {
-        chronicleBudget = 3;
-    }
-    if (chronicleBudget > 10) {
-        chronicleBudget = 10;
-    }
-
-    std::cout << "  RECENT CHRONICLE:\n";
-    auto events = m_sim.GetRecentEvents(chronicleBudget);
+    std::cout << "  [RECENT CHRONICLE]\n";
+    int logLimit = m_settings.defaultEventLogCount > 0 ? m_settings.defaultEventLogCount : 10;
+    std::vector<SimEvent> events = m_sim.GetRecentEvents(logLimit);
     if (events.empty()) {
-        std::cout << "    No events recorded yet.\n";
+        std::cout << "    The world awaits its first breath...\n";
     }
     else {
-        for (const auto& ev : events) {
-            std::string eventLine = "[T" + std::to_string(ev.tick) + "] " + Sim::CategoryTag(ev.category) + " " + ev.message;
-            ConsoleUI::PrintWrapped(eventLine, 4, dividerLen);
+        for (std::size_t i = 0; i < events.size(); ++i) {
+            std::cout << "    [Tick " << events[i].tick << "] "
+                << Sim::CategoryTag(events[i].category) << " "
+                << events[i].message << "\n";
         }
     }
 
-    std::cout << divider << "\n";
-    ConsoleUI::PrintWrapped("[Space/P] Pause  [1/2/3] Speed  [N] Next Tick  [G] Guidance  [S] Store  [A] Achievements  [V] Save  [Q] Exit", 2, dividerLen);
+    ConsoleUI::PrintDivider();
+    std::cout << "  [Enter/T] +1 Tick   [F] Fast-Forward (+" << m_settings.fastForwardStep << ")   [C] Custom Ticks\n";
+    std::cout << "  [G] Divine Guidance [S] Overseer Store         [A] Achievements\n";
+    std::cout << "  [V] Save Progress   [Q] Save & Exit to Hub\n";
+    ConsoleUI::PrintDivider();
+    std::cout << "Command: ";
 }
 
 void ObserverSession::HandleDivineGuidanceInput() {
-    ConsoleUI::ClearConsole();
-    ConsoleUI::PrintHeader("DIVINE GUIDANCE");
-
-    const auto& agents = m_sim.GetAgents();
+    const std::vector<Agent>& agents = m_sim.GetAgents();
     if (agents.empty()) {
-        ConsoleUI::PrintWrapped("No active factions available to guide.", 2);
-        ConsoleUI::PauseForEnter();
+        ConsoleUI::PauseWithMessage("No sentient civilizations exist to guide.");
         return;
     }
 
-    for (size_t i = 0; i < agents.size(); ++i) {
-        std::string factionLine = "[" + std::to_string(i + 1) + "] " + ConsoleUI::FormatAgentLabel(agents[i])
-            + " (Current Goal: " + Sim::GoalToString(agents[i].currentGoal) + ")";
-        ConsoleUI::PrintWrapped(factionLine, 2);
+    ConsoleUI::ClearConsole();
+    ConsoleUI::PrintHeader("DIVINE GUIDANCE - SUGGEST CIVILIZATION GOAL");
+
+    for (std::size_t i = 0; i < agents.size(); ++i) {
+        std::cout << "  [" << (i + 1) << "] " << ConsoleUI::FormatAgentLabel(agents[i])
+            << " (Current Goal: " << Sim::GoalToString(agents[i].currentGoal) << ")\n";
     }
-    std::cout << "  [0] Cancel\n\n";
-    std::cout << "  Select a faction: ";
+    std::cout << "  [Q] Cancel\n";
+    ConsoleUI::PrintDivider();
+    std::cout << "Select civilization number: ";
 
-    std::string input;
-    std::getline(std::cin, input);
-
-    int factionChoice = -1;
-    if (!ConsoleUI::TryParseChoice(input, 0, static_cast<int>(agents.size()), factionChoice) || factionChoice == 0) {
+    std::string targetInput;
+    if (!std::getline(std::cin, targetInput) || targetInput == "q" || targetInput == "Q") {
         return;
     }
 
-    int targetAgentId = agents[factionChoice - 1].id;
-
-    std::cout << "\n  Select New Goal:\n";
-    std::cout << "  [1] Forage\n";
-    std::cout << "  [2] Farm\n";
-    std::cout << "  [3] Expand\n";
-    std::cout << "  [4] Trade\n";
-    std::cout << "  [5] Fortify\n";
-    std::cout << "  [6] Raid\n";
-    std::cout << "  [0] Cancel\n\n";
-    std::cout << "  Choice: ";
-
-    std::getline(std::cin, input);
-    int goalChoice = -1;
-    if (!ConsoleUI::TryParseChoice(input, 0, 6, goalChoice) || goalChoice == 0) {
+    int targetChoice = 0;
+    if (!ConsoleUI::TryParseChoice(targetInput, 1, static_cast<int>(agents.size()), targetChoice)) {
+        ConsoleUI::PauseWithMessage("Invalid civilization selection.");
         return;
     }
 
-    AgentGoal selectedGoal = static_cast<AgentGoal>(goalChoice - 1);
-    if (m_sim.SuggestAgentGoal(targetAgentId, selectedGoal)) {
-        ConsoleUI::PauseWithMessage("Divine guidance sent to " + agents[factionChoice - 1].name + ".");
+    const Agent& target = agents[static_cast<std::size_t>(targetChoice - 1)];
+
+    std::cout << "\n  Suggest Goal for " << target.name << ":\n";
+    std::cout << "    [1] Forage\n";
+    std::cout << "    [2] Farm\n";
+    std::cout << "    [3] Expand\n";
+    std::cout << "    [4] Trade\n";
+    std::cout << "    [5] Fortify\n";
+    std::cout << "    [6] Raid\n";
+    std::cout << "    [Q] Cancel\n";
+    std::cout << "  Select goal: ";
+
+    std::string goalInput;
+    if (!std::getline(std::cin, goalInput) || goalInput == "q" || goalInput == "Q") {
+        return;
+    }
+
+    int goalChoice = 0;
+    if (!ConsoleUI::TryParseChoice(goalInput, 1, 6, goalChoice)) {
+        ConsoleUI::PauseWithMessage("Invalid goal selection.");
+        return;
+    }
+
+    AgentGoal chosenGoal = AgentGoal::Forage;
+    switch (goalChoice) {
+    case 1: chosenGoal = AgentGoal::Forage; break;
+    case 2: chosenGoal = AgentGoal::Farm; break;
+    case 3: chosenGoal = AgentGoal::Expand; break;
+    case 4: chosenGoal = AgentGoal::Trade; break;
+    case 5: chosenGoal = AgentGoal::Fortify; break;
+    case 6: chosenGoal = AgentGoal::Raid; break;
+    default: break;
+    }
+
+    if (m_sim.SuggestAgentGoal(target.id, chosenGoal)) {
+        ConsoleUI::PauseWithMessage("Whispered guidance to " + target.name + ": focus on " + Sim::GoalToString(chosenGoal) + ".");
     }
     else {
-        ConsoleUI::PauseWithMessage("Could not apply divine guidance.");
+        ConsoleUI::PauseWithMessage("Unable to guide " + target.name + " right now.");
     }
 }
 
 void ObserverSession::RenderAchievementsScreen() const {
     ConsoleUI::ClearConsole();
-    ConsoleUI::PrintHeader("NEW GAME ACHIEVEMENTS");
+    ConsoleUI::PrintHeader("SESSION ACHIEVEMENTS");
 
-    const auto& tracker = m_sim.GetAchievements();
-    Profile* activeProfile = m_sim.GetActiveProfile();
-
-    std::string summaryLine = "Current World Unlocked: " + std::to_string(tracker.GetUnlockedCount())
-        + " / " + std::to_string(tracker.GetTotalCount());
-    ConsoleUI::PrintWrapped(summaryLine, 2);
-    ConsoleUI::PrintDivider();
-
-    for (const auto& item : tracker.GetAll()) {
-        bool earnedOnProfile = false;
-        if (activeProfile) {
-            for (const auto& recorded : activeProfile->unlockedAchievements) {
-                if (recorded == item.id || recorded == item.title) {
-                    earnedOnProfile = true;
-                    break;
-                }
-            }
-        }
-
-        std::string statusLine = std::string(item.unlocked ? "[UNLOCKED] " : "[LOCKED]   ")
-            + item.title + " (+" + std::to_string(item.rewardPoints) + " OP)"
-            + (earnedOnProfile ? " [Profile Record]" : "");
-        ConsoleUI::PrintWrapped(statusLine, 2);
-        ConsoleUI::PrintWrapped(item.description, 13);
+    const auto& achievements = m_sim.GetAchievements().GetAll();
+    if (achievements.empty()) {
+        ConsoleUI::PrintWrapped("No achievements configured.", 2);
     }
-    ConsoleUI::PauseForEnter("\n  Press Enter to return to Observer HUD...");
+    else {
+        for (const auto& item : achievements) {
+            std::string statusTag = item.unlocked ? "[UNLOCKED] " : "[LOCKED]   ";
+            std::string header = statusTag + item.title + " (+" + std::to_string(item.rewardPoints) + " OP)";
+            ConsoleUI::PrintWrapped(header, 2);
+            ConsoleUI::PrintWrapped(item.description, 13);
+        }
+    }
+
+    ConsoleUI::PauseWithMessage();
 }
+
+
+
+
 
