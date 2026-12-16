@@ -1,9 +1,44 @@
 #include "ProfileManager.h"
+#include <cctype>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 
 namespace fs = std::filesystem;
+
+namespace {
+
+    bool TryParseStrictInt(const std::string& text, int& outValue) {
+        std::size_t start = 0;
+        while (start < text.size() && std::isspace(static_cast<unsigned char>(text[start]))) {
+            ++start;
+        }
+        std::size_t end = text.size();
+        while (end > start && std::isspace(static_cast<unsigned char>(text[end - 1]))) {
+            --end;
+        }
+
+        std::string trimmed = text.substr(start, end - start);
+        if (trimmed.empty()) {
+            return false;
+        }
+
+        try {
+            std::size_t processedChars = 0;
+            int parsed = std::stoi(trimmed, &processedChars);
+            if (processedChars != trimmed.size()) {
+                return false;
+            }
+            outValue = parsed;
+            return true;
+        }
+        catch (const std::exception&) {
+            return false;
+        }
+    }
+
+}
 
 ProfileManager::ProfileManager(const std::string& saveDirectory)
     : m_saveDir(saveDirectory) {
@@ -94,13 +129,21 @@ bool ProfileManager::LoadProfile(const std::string& profileName, Profile& outPro
         std::string value = line.substr(eqPos + 1);
 
         if (key == "version") {
-            loaded.dataVersion = std::stoi(value);
+            int parsedVersion = 0;
+            if (TryParseStrictInt(value, parsedVersion)) {
+                loaded.dataVersion = parsedVersion;
+            }
         }
         else if (key == "name") {
-            loaded.profileName = value;
+            if (!value.empty()) {
+                loaded.profileName = value;
+            }
         }
         else if (key == "chapter") {
-            loaded.chapter = std::stoi(value);
+            int parsedChapter = 0;
+            if (TryParseStrictInt(value, parsedChapter)) {
+                loaded.chapter = parsedChapter;
+            }
         }
         else if (key == "achievements" && !value.empty()) {
             std::stringstream ss(value);
@@ -128,3 +171,4 @@ bool ProfileManager::LoadProfile(const std::string& profileName, Profile& outPro
     outProfile = loaded;
     return true;
 }
+
